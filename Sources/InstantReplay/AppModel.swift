@@ -103,8 +103,10 @@ final class AppModel {
     func copyForAgent(_ replay: Replay) {
         export(replay) { folder in
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Exporter.prompt(for: folder), forType: .string)
-            self.show("Prompt copied. Paste it into your coding agent")
+            NSPasteboard.general.setString(Exporter.prompt(for: replay, in: folder), forType: .string)
+            self.show(replay.problem == nil && replay.errorCount == 0
+                ? "Prompt copied. Say what went wrong to help your agent find it"
+                : "Prompt copied. Paste it into your coding agent")
         }
     }
 

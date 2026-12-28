@@ -36,11 +36,11 @@ public enum Exporter {
                 let frames = folder.appendingPathComponent("frames", isDirectory: true)
                 try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
                 for (offset, frame) in stills {
-                    let name = formatOffset(offset - replay.trimStart).replacingOccurrences(of: ":", with: "-") + ".jpg"
+                    let name = stillName(offset - replay.trimStart)
                     try? FileManager.default.copyItem(
                         at: source.appendingPathComponent(frame.file), to: frames.appendingPathComponent(name))
                 }
-                files.append("- `frames/`: screenshots just after clicks and errors, named by time")
+                files.append("- `frames/`: screenshots just after clicks and errors, and at the end, named by time")
             }
         }
         if options.codeChanges, let git = replay.git, !git.diff.isEmpty {
@@ -61,14 +61,6 @@ public enum Exporter {
         return folder
     }
 
-    public static func prompt(for folder: URL) -> String {
-        """
-        I recorded a bug in this app as it happened. Start with "\(folder.path)/README.md", which has a timeline of \
-        clicks, requests, server output and console errors, then look at the screenshots in frames/ if there are any. \
-        Find the root cause in the code, explain it briefly, and fix it.
-        """
-    }
-
     static func folderName(for replay: Replay) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -82,12 +74,14 @@ public enum Exporter {
         line += event.title.replacingOccurrences(of: "\n", with: " ")
         if let status = event.status { line += " -> \(status)" }
         if let duration = event.duration { line += " (\(Int(duration * 1000)) ms)" }
+        if event.kind == .action, let element = event.detail { line += "  [\(element)]" }
         return line
     }
 
     static func readme(_ replay: Replay, events: [ReplayEvent], files: [String], options: ExportOptions) -> String {
         var text = "# \(replay.title.replacingOccurrences(of: "\n", with: " "))\n\n"
         text += "A bug recorded in a local web app, \(Int((replay.trimEnd - replay.trimStart).rounded())) seconds long.\n\n"
+        if let problem = replay.problem { text += "## What went wrong\n\n\(problem)\n\n" }
         if let url = replay.pageURL { text += "- Page: \(Redactor.redact(url))\n" }
         if let command = replay.command { text += "- Command: `\(command)`\n" }
         if let git = replay.git {
@@ -112,7 +106,7 @@ public enum Exporter {
         return text
     }
 
-    /// Up to 12 distinct frames, each a moment after a click or error so its effect is visible.
+    /// Up to 12 distinct frames: the last one, and one a moment after each click or error so its effect is visible.
     static func keyMoments(_ replay: Replay) -> [(Double, FrameRef)] {
         var seen = Set<String>()
         var result: [(Double, FrameRef)] = []
@@ -121,7 +115,7 @@ public enum Exporter {
             guard let frame = replay.frame(at: offset), seen.insert(frame.file).inserted else { continue }
             result.append((offset, frame))
         }
-        if result.isEmpty, let last = replay.frame(at: replay.trimEnd) { result = [(replay.trimEnd, last)] }
+        if let last = replay.frame(at: replay.trimEnd), seen.insert(last.file).inserted { result.append((replay.trimEnd, last)) }
         return Array(result.suffix(12))
     }
 }

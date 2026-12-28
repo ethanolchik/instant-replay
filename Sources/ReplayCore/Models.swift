@@ -61,6 +61,8 @@ public struct Replay: Codable, Identifiable, Hashable, Sendable {
     public var trimStart: Double
     public var trimEnd: Double
     public var hidden: Set<UUID> = []
+    /// What went wrong, in the person's own words.
+    public var note: String?
 
     public init(title: String, start: Date, end: Date, command: String?, projectPath: String?,
                 pageURL: String?, events: [ReplayEvent]) {
