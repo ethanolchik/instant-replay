@@ -76,11 +76,6 @@ private struct Sidebar: View {
                     .multilineTextAlignment(.center).padding()
             }
         }
-        .onKeyPress(.return) {
-            guard model.renaming == nil, case .replay(let id) = model.selection else { return .ignored }
-            model.renaming = id
-            return .handled
-        }
         .onDeleteCommand { if case .replay(let id) = model.selection { model.delete(id) } }
     }
 }
