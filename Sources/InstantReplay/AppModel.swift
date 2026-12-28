@@ -1,0 +1,137 @@
+import AppKit
+import Observation
+import ReplayCore
+
+@MainActor @Observable
+final class AppModel {
+    enum Selection: Hashable { case live, replay(UUID) }
+
+    let recorder = Recorder()
+    var replays: [Replay] = []
+    var selection: Selection? = .live
+    var isSaving = false
+    var isExporting = false
+    var toast: String?
+    var exportVideo = true
+    var exportCode = true
+    /// Set by the main window so other parts of the app can bring it forward.
+    @ObservationIgnored var showWindow: () -> Void = {}
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+    init() {
+        recorder.start()
+        replays = ReplayStore.loadAll()
+        recorder.onSaveRequested = { [weak self] in self?.save() }
+        recorder.onURLDetected = { [weak self] in
+            self?.selection = .live
+            self?.showWindow()
+        }
+        if !HotKey.register({ [weak self] in self?.save() }) {
+            recorder.errorMessage = "Another app is using \(HotKey.label). You can still save from the menu bar."
+        }
+    }
+
+    func save() {
+        guard !isSaving else { return }
+        guard recorder.canSave else {
+            NSSound.beep()
+            show("Nothing recorded yet")
+            return
+        }
+        isSaving = true
+        NSSound(named: "Pop")?.play()
+        Task {
+            defer { isSaving = false }
+            do {
+                guard let replay = try await recorder.save() else { return }
+                replays.insert(replay, at: 0)
+                selection = .replay(replay.id)
+                showWindow()
+                NSApp.activate()
+            } catch {
+                recorder.errorMessage = "The replay couldn't be saved. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func update(_ id: UUID, _ change: (inout Replay) -> Void) {
+        guard let index = replays.firstIndex(where: { $0.id == id }) else { return }
+        change(&replays[index])
+        do { try ReplayStore.save(replays[index]) } catch { recorder.errorMessage = error.localizedDescription }
+    }
+
+    func delete(_ id: UUID) {
+        do {
+            try FileManager.default.trashItem(at: ReplayStore.folder(for: id), resultingItemURL: nil)
+            if selection == .replay(id) { selection = .live }
+            replays.removeAll { $0.id == id }
+        } catch { recorder.errorMessage = error.localizedDescription }
+    }
+
+    func copyForAgent(_ replay: Replay) {
+        export(replay) { folder in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Exporter.prompt(for: folder), forType: .string)
+            self.show("Prompt copied. Paste it into your coding agent")
+        }
+    }
+
+    func showInFinder(_ replay: Replay) {
+        export(replay) { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    }
+
+    private func export(_ replay: Replay, then finish: @escaping (URL) -> Void) {
+        guard !isExporting else { return }
+        isExporting = true
+        let options = ExportOptions(video: exportVideo, codeChanges: exportCode)
+        Task {
+            defer { isExporting = false }
+            do {
+                finish(try await Task.detached { try await Exporter.export(replay, options: options) }.value)
+            } catch {
+                recorder.errorMessage = "The replay couldn't be exported. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func show(_ message: String) {
+        toastTask?.cancel()
+        toast = message
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { toast = nil }
+        }
+    }
+
+    // MARK: Command-line tool
+
+    static var bundledCommand: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/replay") }
+    private(set) var isCommandInstalled = AppModel.checkCommand()
+
+    private static func checkCommand() -> Bool {
+        ["/opt/homebrew/bin/replay", "/usr/local/bin/replay"].contains {
+            URL(fileURLWithPath: $0).resolvingSymlinksInPath().path == bundledCommand.resolvingSymlinksInPath().path
+        }
+    }
+
+    func installCommand() {
+        let manager = FileManager.default
+        for directory in ["/opt/homebrew/bin", "/usr/local/bin"] where manager.isWritableFile(atPath: directory) {
+            let link = directory + "/replay"
+            if let target = try? manager.destinationOfSymbolicLink(atPath: link) {
+                // Only replace a link that points at another copy of this app.
+                guard target.hasSuffix("Contents/Helpers/replay") else { continue }
+                try? manager.removeItem(atPath: link)
+            }
+            if (try? manager.createSymbolicLink(atPath: link, withDestinationPath: Self.bundledCommand.path)) != nil {
+                isCommandInstalled = true
+                show("The replay command is ready")
+                return
+            }
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(
+            "sudo mkdir -p /usr/local/bin && sudo ln -s '\(Self.bundledCommand.path)' /usr/local/bin/replay", forType: .string)
+        show("Install command copied. Run it in Terminal")
+    }
+}
