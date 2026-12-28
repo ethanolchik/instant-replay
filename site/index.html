@@ -1,15 +1,126 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instant Replay</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 17px/1.5 -apple-system, sans-serif; max-width: 36rem; margin: 20vh auto; padding: 0 1.5rem; }
-  pre { font: 14px/1.5 ui-monospace, monospace; padding: 1rem; border-radius: 12px; overflow-x: auto; background: color-mix(in srgb, currentColor 8%, transparent); }
-</style>
-<h1>Instant Replay</h1>
-<p>Save the last minute of a bug after it happens, and hand it to your coding agent.</p>
-<pre>curl -fsSL https://replay.ethanolchik.me/install.sh | sh</pre>
-<p>Needs macOS 26 or later on Apple silicon, and Chrome, Edge, Brave or Chromium.</p>
+<title>Instant Replay: save the bug you just saw</title>
+<meta name="description" content="A Mac app that remembers the last minute of the web app you're building. When something breaks, save it and hand it to your coding agent.">
+<meta property="og:title" content="Instant Replay">
+<meta property="og:description" content="Save the last minute of a bug after it happens, and hand it to your coding agent.">
+<meta property="og:image" content="https://replay.ethanolchik.me/share.jpg">
+<meta property="og:url" content="https://replay.ethanolchik.me/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f3f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/">
+    <picture><source srcset="icon-dark.webp" media="(prefers-color-scheme: dark)"><img src="icon.webp" width="36" height="36" alt=""></picture>
+    Instant Replay
+  </a>
+  <a class="link" href="https://ethanolchik.me">Ethan Olchik</a>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <h1>Catch the bug<br>you just saw.</h1>
+    <div class="intro">
+      <p>Instant Replay is a Mac app that remembers the last minute of the web app you’re building. When something breaks, save it and hand it to your coding agent.</p>
+      <div class="install">
+        <code>curl -fsSL https://replay.ethanolchik.me/install.sh | sh</code>
+        <button type="button" id="copy">Copy</button>
+      </div>
+      <p class="small">macOS 26 or later, Apple silicon, and a Chromium browser such as Chrome.</p>
+    </div>
+  </section>
+
+  <section class="wrap" aria-label="Try a replay">
+    <div class="window" id="demo">
+      <div class="bar">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="title">Checkout stops at “Placing order…”</span>
+        <span class="send" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M14.6 1.4 1.5 6.3l4.6 2.2zM14.6 1.4 9.7 14.5 7.5 9.9z"/></svg>Send to Claude</span>
+      </div>
+      <div class="stage">
+        <div class="browser" aria-hidden="true">
+          <div class="url">localhost:3000/basket</div>
+          <div class="view"><div class="shop" id="shop">
+            <div class="shop-top"><b>Fern &amp; Co.</b><span>Basket (<span id="count">3</span>)</span></div>
+            <div class="shop-main">
+              <div>
+                <h3>Your basket</h3>
+                <div class="item"><i style="background:#7a4b2a"></i><div><b>Ethiopia Guji</b>2 × 250 g</div></div>
+                <div class="item"><i style="background:#c8963e"></i><div><b>House blend</b><span id="qty">1</span> × 1 kg</div><span class="plus" id="plus">+</span></div>
+              </div>
+              <div class="pay"><b>Total £<span id="total">46.50</span></b>Free delivery on Tuesday<span class="order" id="order">Place order</span><span class="note" id="note">&nbsp;</span></div>
+            </div>
+          </div></div>
+        </div>
+        <ol class="events" id="events"></ol>
+      </div>
+      <div class="controls">
+        <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 16 16"><path class="i-play" d="M4 2.2v11.6L13.5 8z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+        <div class="track">
+          <div class="marks" id="marks" aria-hidden="true"></div>
+          <div class="film" id="film" aria-hidden="true"></div>
+          <div class="head" id="head" aria-hidden="true"><span>Drag to rewind</span></div>
+          <input type="range" id="scrub" min="0" max="12" step="0.05" value="5.5" aria-label="Rewind the replay">
+        </div>
+        <output id="clock">00:05.5</output>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap how">
+    <h2>How it works</h2>
+    <ol>
+      <li>
+        <div class="pic"><code><span>$</span> replay run npm run dev</code></div>
+        <h3>Start your dev server with it</h3>
+        <p>Your app opens in its own browser window. Only that window and your server’s output are recorded.</p>
+      </li>
+      <li>
+        <div class="pic keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>R</kbd></div>
+        <h3>Press the shortcut after a bug</h3>
+        <p>You keep the last minute: the page, clicks, requests, console errors and server logs, on one timeline.</p>
+      </li>
+      <li>
+        <div class="pic"><q>look at my last replay</q></div>
+        <h3>Hand it to your agent</h3>
+        <p>Send it from the app, or just ask. It works with Claude Code, Codex, OpenCode, Gemini and Pi.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap agent">
+    <div>
+      <h2>What your agent sees</h2>
+      <p>What you did, the exact element you clicked, the first error, and screenshots of the moment it broke. Your uncommitted code changes go with it, unless you turn that off.</p>
+      <p>Recordings stay on your Mac until you send one. The recorded browser has its own profile, so your normal tabs and logins aren’t touched.</p>
+    </div>
+<pre><b>Fix this bug in my web app:</b> Checkout stops at “Placing order…”
+
+<b>What I did just before, oldest first:</b>
+- 00:02.6 Click “+” (element: `button.plus`)
+- 00:05.4 Click “Place order” (element: `button#order`)
+
+<b>The first error recorded after my last action:</b>
+- 00:05.4 request: <em>POST /api/checkout -&gt; 500</em>
+    {"error": "no such column: total"}
+
+<b>Where to look:</b>
+- What the page did, as numbered frames in order
+- Full timeline, with server output and requests</pre>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Update by running the install command again.</p>
+  <p>Made by <a class="link" href="https://ethanolchik.me">Ethan Olchik</a></p>
+</footer>
+<script src="demo.js"></script>
+</body>
 </html>
