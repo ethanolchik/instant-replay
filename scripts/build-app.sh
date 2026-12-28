@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/InstantReplay.app. Set SIGN_IDENTITY to sign with a certificate instead of ad hoc.
+# Builds build/InstantReplay.app. Set SIGN_IDENTITY to sign with a certificate instead of ad hoc, and VERSION for releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,6 +42,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+if [ -n "${VERSION:-}" ]; then
+  plutil -replace CFBundleShortVersionString -string "$VERSION" "$app/Contents/Info.plist"
+  plutil -replace CFBundleVersion -string "$VERSION" "$app/Contents/Info.plist"
+fi
 
 identity="${SIGN_IDENTITY:--}"
 codesign --force --options runtime --sign "$identity" "$app/Contents/Helpers/replay"
