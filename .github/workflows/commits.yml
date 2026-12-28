@@ -1,0 +1,33 @@
+name: Commits
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: commits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    name: Conventional commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the PR title and commit messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          gh api --paginate "$COMMITS" --jq '.[] | select(.parents | length < 2) | .commit.message | split("\n")[0]' > subjects
+          printf '%s\n' "$TITLE" >> subjects
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: .+'
+          if grep -vE "$pattern" subjects; then
+            echo "::error::The lines above should look like 'feat(app): add a thing'."
+            exit 1
+          fi
+          echo "All good:"; cat subjects
