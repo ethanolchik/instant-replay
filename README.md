@@ -25,7 +25,7 @@ replay run npm run dev
 
 ## Privacy
 
-Recordings stay on your Mac. The recorded browser uses its own profile, so your
+Recordings stay on your Mac, and dictation is turned into text there too. The recorded browser uses its own profile, so your
 normal tabs and logins aren't touched. Typed text isn't logged, and common kinds
 of credentials are removed from logs and diffs. That removal is best effort, and
 the video shows whatever was on the page, so check a replay before sharing it.
