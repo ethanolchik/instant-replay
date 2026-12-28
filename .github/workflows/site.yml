@@ -1,0 +1,39 @@
+name: Site
+
+# Publishes changes to the website and install script without a new release, keeping the app that's already live.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  site:
+    name: Publish the site
+    runs-on: macos-26
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the current app
+        run: |
+          cd site
+          curl -fsSL --retry 3 -O https://replay.ethanolchik.me/InstantReplay.zip -O https://replay.ethanolchik.me/InstantReplay.zip.sha256
+          shasum -a 256 -c InstantReplay.zip.sha256
+      - name: Try the installer
+        run: ./scripts/test-install.sh site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
