@@ -28,8 +28,8 @@ final class AppModel {
             self?.selection = .live
             self?.showWindow()
         }
-        if !HotKey.register({ [weak self] in self?.save() }) {
-            recorder.errorMessage = "Another app is using \(HotKey.label). You can still save from the menu bar."
+        if !HotKey.shared.start({ [weak self] in self?.save() }) {
+            recorder.errorMessage = "Another app is using \(HotKey.label). You can pick a different shortcut in Settings."
         }
     }
 
