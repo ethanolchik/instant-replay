@@ -18,6 +18,11 @@ struct InstantReplayApp: App {
                 }
                 .keyboardShortcut("r")
                 .disabled(model.selection == .live || model.selection == nil)
+                Button("Copy Message for Agent") {
+                    if let replay = model.currentReplay { model.copyForAgent(replay) }
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(model.replays.isEmpty)
             }
         }
 
@@ -74,6 +79,7 @@ struct SettingsView: View {
         Form {
             BufferLengthPicker().labelStyle(.titleOnly)
             Toggle("Open the recorded browser when a dev server starts", isOn: $recorder.opensAutomatically)
+            PreferredAgentPicker()
             LabeledContent("Save shortcut") { ShortcutRecorder() }
             LabeledContent("replay command") {
                 if model.isCommandInstalled { Text("Installed") } else { Button("Install") { model.installCommand() } }
@@ -82,5 +88,25 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 420)
         .fixedSize()
+    }
+}
+
+private struct PreferredAgentPicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var agents = model.agents
+        Picker(selection: $agents.preferred) {
+            Text("Last used").tag("")
+            Section("Apps") {
+                ForEach(agents.all.filter { if case .app = $0.kind { true } else { false } }) { Text($0.name).tag($0.preference) }
+            }
+            Section("In a terminal") {
+                ForEach(TerminalAgent.allNames, id: \.self) { Text($0).tag(AgentTarget.terminalPreference($0)) }
+            }
+        } label: {
+            Text("Send replays to")
+            Text("If a terminal agent isn't running, the last used one is offered instead.")
+        }
     }
 }

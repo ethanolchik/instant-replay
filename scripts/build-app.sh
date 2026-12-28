@@ -32,6 +32,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>So a replay can be sent to the coding agent running in your terminal.</string>
   <key>NSMicrophoneUsageDescription</key><string>So you can say what went wrong instead of typing it. Speech is turned into text on your Mac.</string>
 </dict>
 </plist>

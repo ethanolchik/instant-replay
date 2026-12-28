@@ -7,6 +7,7 @@ final class AppModel {
     enum Selection: Hashable { case live, replay(UUID) }
 
     let recorder = Recorder()
+    let agents = AgentTargets()
     var replays: [Replay] = []
     var selection: Selection? = .live
     var isSaving = false
@@ -102,12 +103,57 @@ final class AppModel {
 
     func copyForAgent(_ replay: Replay) {
         export(replay) { folder in
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Exporter.prompt(for: replay, in: folder), forType: .string)
+            self.copy(Exporter.prompt(for: replay, in: folder))
             self.show(replay.problem == nil && replay.errorCount == 0
                 ? "Prompt copied. Say what went wrong to help your agent find it"
                 : "Prompt copied. Paste it into your coding agent")
         }
+    }
+
+    /// The replay being looked at, or else the newest one.
+    var currentReplay: Replay? {
+        if case .replay(let id) = selection { return replays.first { $0.id == id } }
+        return replays.first
+    }
+
+    func send(_ replay: Replay, to target: AgentTarget) {
+        export(replay) { folder in
+            let prompt = Exporter.prompt(for: replay, in: folder)
+            switch target.kind {
+            case .app(let app):
+                guard let link = app.link(prompt: prompt, project: replay.projectPath) else {
+                    self.copyToPaste(prompt, in: target)
+                    return
+                }
+                NSWorkspace.shared.open([link], withApplicationAt: target.appURL, configuration: .init()) { _, error in
+                    guard let error else { return }
+                    let message = error.localizedDescription
+                    Task { @MainActor in self.recorder.errorMessage = "\(target.name) couldn't be opened. \(message)" }
+                }
+            case .terminal(let agent, _):
+                // One line, because a terminal could treat each line of the full message as a separate one.
+                let file = folder.appendingPathComponent("PROMPT.md")
+                do { try prompt.write(to: file, atomically: true, encoding: .utf8) } catch {
+                    self.recorder.errorMessage = error.localizedDescription
+                    return
+                }
+                let line = "Read \"\(file.path)\" and do what it says."
+                if TerminalTyping.send(line, to: agent, in: target.bundleID) { return }
+                self.copyToPaste(line, in: target)
+            }
+        }
+    }
+
+    /// For agents that can't be handed the message directly.
+    private func copyToPaste(_ text: String, in target: AgentTarget) {
+        copy(text)
+        NSWorkspace.shared.openApplication(at: target.appURL, configuration: .init())
+        notice.show("Press ⌘V in \(target.name)", detail: "The message is copied", symbol: "doc.on.clipboard") {}
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     func showInFinder(_ replay: Replay) {
