@@ -36,6 +36,10 @@ final class ChromeBrowser: @unchecked Sendable {
     private var sessions: [String: String] = [:]  // session id -> target id
     private var requests: [String: PendingRequest] = [:]
     private var pendingURL: URL?
+    /// Tabs that have drawn their page. Until then, the newest frame waits in `heldFrames`.
+    private var painted: Set<String> = []
+    private var heldFrames: [String: Data] = [:]
+    private var attachTimes: [String: Date] = [:]
 
     init(onUpdate: @escaping @Sendable (BrowserUpdate) -> Void) { self.onUpdate = onUpdate }
 
@@ -144,7 +148,12 @@ final class ChromeBrowser: @unchecked Sendable {
                 if let session = result["sessionId"] as? String { self?.attach(session, target: target) }
             }
         case "Target.detachedFromTarget":
-            if let id = params["sessionId"] as? String { sessions[id] = nil }
+            if let id = params["sessionId"] as? String {
+                sessions[id] = nil
+                painted.remove(id)
+                attachTimes[id] = nil
+                heldFrames[id] = nil
+            }
             // On macOS Chrome keeps running with no windows, which would leave us "recording" nothing.
             if sessions.isEmpty { send("Browser.close") }
         default:
@@ -154,7 +163,9 @@ final class ChromeBrowser: @unchecked Sendable {
 
     private func attach(_ session: String, target: String) {
         sessions[session] = target
+        attachTimes[session] = .now
         send("Page.enable", session: session)
+        send("Page.setLifecycleEventsEnabled", ["enabled": true], session: session)
         send("Runtime.enable", session: session)
         send("Network.enable", session: session)
         send("Log.enable", session: session)
@@ -176,12 +187,27 @@ final class ChromeBrowser: @unchecked Sendable {
         switch method {
         case "Page.screencastFrame":
             if let text = params["data"] as? String, let data = Data(base64Encoded: text) {
-                onUpdate(.frame(Frame(time: .now, data: data)))
+                // Never hold frames for long: an odd first frame is better than no video.
+                if Date.now.timeIntervalSince(attachTimes[session] ?? .distantPast) > 3 {
+                    painted.insert(session)
+                    heldFrames[session] = nil
+                }
+                if painted.contains(session) { onUpdate(.frame(Frame(time: .now, data: data))) } else { heldFrames[session] = data }
             }
             // Chrome sends the next frame only after this reply, which caps the rate at about 12 a second.
             let id = params["sessionId"] as? Int ?? 0
             queue.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                 self?.send("Page.screencastFrameAck", ["sessionId": id], session: session)
+            }
+
+        case "Page.lifecycleEvent":
+            // Skips the empty window shown while the first page loads, which never reports a paint.
+            guard params["name"] as? String == "firstPaint", !painted.contains(session) else { return }
+            // A frame of the empty window can still arrive just after the paint, so let the frames settle and keep the last.
+            let time = Date.now
+            queue.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, attachTimes[session] != nil, painted.insert(session).inserted else { return }
+                if let data = heldFrames.removeValue(forKey: session) { onUpdate(.frame(Frame(time: time, data: data))) }
             }
 
         case "Page.frameNavigated":
