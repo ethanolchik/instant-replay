@@ -12,8 +12,11 @@ cp "$bin/InstantReplay" "$app/Contents/MacOS/"
 cp "$bin/replay" "$app/Contents/Helpers/"
 
 # Compiles the layered icon, which also gives the dark, clear and tinted versions. Needs Xcode.
-if ! log="$(xcrun actool scripts/AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx \
-  --minimum-deployment-target 26.0 --output-partial-info-plist "$bin/AppIcon.plist" 2>&1)"; then
+# The paths are absolute because actool's background helper resolves relative ones against the folder it first ran in.
+log="$(xcrun actool "$PWD/scripts/AppIcon.icon" --compile "$PWD/$app/Contents/Resources" --app-icon AppIcon --platform macosx \
+  --minimum-deployment-target 26.0 --output-partial-info-plist "$bin/AppIcon.plist" 2>&1)" || true
+if [ ! -f "$app/Contents/Resources/Assets.car" ] || [ ! -f "$app/Contents/Resources/AppIcon.icns" ]; then
+  echo "The icon wasn't built:" >&2
   echo "$log" >&2
   exit 1
 fi
