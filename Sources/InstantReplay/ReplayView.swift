@@ -10,6 +10,7 @@ struct ReplayView: View {
     @State private var isPlaying = false
     @State private var filter = EventFilter.all
     @State private var selected: UUID?
+    @FocusState private var isDescribing: Bool
     private let ticker = Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -97,10 +98,32 @@ struct ReplayView: View {
         time = min(max(replay.offset(of: event), 0), replay.duration)
     }
 
+    /// Only the person who saw the bug can say what it was, so this leads the message to the agent.
+    private var problem: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What went wrong?").font(.headline)
+            TextField("What went wrong?", text: Binding(
+                get: { replay.note ?? "" },
+                set: { text in model.update(replay.id) { $0.note = text.isEmpty ? nil : text } }
+            ), prompt: Text("For example, the slider jumps back to the start"), axis: .vertical)
+                .labelsHidden().textFieldStyle(.plain).lineLimit(1...4)
+                .focused($isDescribing)
+                .onSubmit { isDescribing = false }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).opacity(isDescribing ? 1 : 0)
+                }
+        }
+        .padding(16)
+    }
+
     private var timeline: some View {
         let events = replay.events.filter(filter.includes)
         let current = events.last { replay.offset(of: $0) <= time + 0.01 }?.id
         return VStack(spacing: 0) {
+            problem
+            Divider()
             HStack {
                 FilterMenu(filter: $filter)
                 Spacer()
@@ -172,6 +195,9 @@ struct ReplayView: View {
         model.update(replay.id) { if $0.hidden.remove(id) == nil { $0.hidden.insert(id) } }
     }
 
+    /// Space plays the replay, except while it's needed for typing.
+    private var isTyping: Bool { isDescribing || model.renaming != nil }
+
     private var controls: some View {
         HStack(spacing: 16) {
             Button {
@@ -181,7 +207,7 @@ struct ReplayView: View {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 40, height: 40)
                     .contentTransition(.symbolEffect(.replace)).contentShape(.circle)
             }
-            .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
+            .buttonStyle(.plain).keyboardShortcut(isTyping ? nil : KeyboardShortcut(.space, modifiers: []))
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             Scrubber(replay: replay, time: $time, onScrub: { isPlaying = false }) { start, end in
                 model.update(replay.id) { $0.trimStart = start; $0.trimEnd = end }
