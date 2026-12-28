@@ -110,15 +110,16 @@ func windowSize() -> winsize {
 }
 
 func run(_ command: [String]) -> Never {
-    let sender = Sender(hello: WireMessage(
-        .hello, text: Redactor.redact(command.joined(separator: " ")), cwd: FileManager.default.currentDirectoryPath))
-
+    // Fork before starting any thread. A thread caught mid-setup by the fork can crash the child.
     var master: Int32 = -1
     var argv = command.map { strdup($0) }
     argv.append(nil)
     let size = windowSize()
     let child = cpty_spawn(argv, size.ws_row, size.ws_col, &master)
     guard child > 0 else { fail("could not start \(command[0])") }
+
+    let sender = Sender(hello: WireMessage(
+        .hello, text: Redactor.redact(command.joined(separator: " ")), cwd: FileManager.default.currentDirectoryPath))
 
     // Pass keys straight through so Ctrl-C and interactive prompts reach the command.
     var original = termios()
