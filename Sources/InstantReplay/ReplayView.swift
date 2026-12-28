@@ -11,6 +11,7 @@ struct ReplayView: View {
     @State private var filter = EventFilter.all
     @State private var selected: UUID?
     @FocusState private var isDescribing: Bool
+    @State private var dictation = Dictation()
     private let ticker = Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -102,20 +103,49 @@ struct ReplayView: View {
     private var problem: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What went wrong?").font(.headline)
-            TextField("What went wrong?", text: Binding(
-                get: { replay.note ?? "" },
-                set: { text in model.update(replay.id) { $0.note = text.isEmpty ? nil : text } }
-            ), prompt: Text("For example, the slider jumps back to the start"), axis: .vertical)
-                .labelsHidden().textFieldStyle(.plain).lineLimit(1...4)
-                .focused($isDescribing)
-                .onSubmit { isDescribing = false }
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).opacity(isDescribing ? 1 : 0)
-                }
+            // Top-aligned so the button stays under the pointer when dictated text wraps.
+            HStack(alignment: .top, spacing: 8) {
+                TextField("What went wrong?", text: Binding(
+                    get: { replay.note ?? "" },
+                    set: { text in
+                        guard text != replay.note ?? "" else { return }
+                        // Typing takes over from dictation.
+                        dictation.cancel()
+                        setNote(text)
+                    }
+                ), prompt: Text(dictation.isListening ? "Listening…" : "For example, the slider jumps back to the start"), axis: .vertical)
+                    .labelsHidden().textFieldStyle(.plain).lineLimit(1...4)
+                    .focused($isDescribing)
+                    .onSubmit { isDescribing = false }
+                    .padding(.vertical, 9)
+                Button(dictation.isOn ? "Stop Dictating" : "Dictate", systemImage: dictation.isOn ? "waveform" : "mic.fill", action: dictate)
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(dictation.isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .frame(width: 26, height: 26)
+                    .background(dictation.isOn ? AnyShapeStyle(.red) : AnyShapeStyle(.clear), in: .circle)
+                    .contentShape(.circle)
+                    .padding(.vertical, 4)
+                    .help(dictation.isOn ? "Stop dictating" : "Say it instead of typing")
+            }
+            .padding(.leading, 12).padding(.trailing, 5)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).opacity(isDescribing ? 1 : 0)
+            }
         }
         .padding(16)
+        .onDisappear { dictation.stop() }
+    }
+
+    private func setNote(_ text: String) {
+        model.update(replay.id) { $0.note = text.isEmpty ? nil : text }
+    }
+
+    private func dictate() {
+        if dictation.isOn { return dictation.stop() }
+        dictation.start(after: replay.note ?? "", onText: setNote) { recorder.errorMessage = $0 }
     }
 
     private var timeline: some View {

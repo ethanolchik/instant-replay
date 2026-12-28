@@ -32,11 +32,12 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>So you can say what went wrong instead of typing it. Speech is turned into text on your Mac.</string>
 </dict>
 </plist>
 PLIST
 
 identity="${SIGN_IDENTITY:--}"
 codesign --force --options runtime --sign "$identity" "$app/Contents/Helpers/replay"
-codesign --force --options runtime --sign "$identity" "$app"
+codesign --force --options runtime --entitlements scripts/InstantReplay.entitlements --sign "$identity" "$app"
 echo "Built $app"
