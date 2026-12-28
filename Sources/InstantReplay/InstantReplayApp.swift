@@ -61,12 +61,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var recorder = recorder
         Form {
-            Picker("Keep the last", selection: $recorder.bufferLength) {
-                Text("30 seconds").tag(30.0)
-                Text("1 minute").tag(60.0)
-                Text("2 minutes").tag(120.0)
-                Text("5 minutes").tag(300.0)
-            }
+            BufferLengthPicker().labelStyle(.titleOnly)
             Toggle("Open the recorded browser when a dev server starts", isOn: $recorder.opensAutomatically)
             LabeledContent("Save shortcut") { ShortcutRecorder() }
             LabeledContent("replay command") {

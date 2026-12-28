@@ -39,6 +39,8 @@ struct LiveView: View {
                 .help("Save what just happened (\(HotKey.label) from any app)")
                 .disabled(!recorder.canSave || model.isSaving)
             }
+            ToolbarSpacer(.fixed)
+            ToolbarItem { MoreMenu() }
         }
     }
 
