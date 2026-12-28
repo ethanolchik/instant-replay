@@ -54,10 +54,10 @@ struct ReplayView: View {
             }
         }
         .onAppear {
-            // Open on the moment that went wrong, not on the quiet lead-up.
+            // Open on the moment that went wrong, or else on what was showing when the replay was saved.
             let error = replay.events.last { $0.level == .error && !replay.hidden.contains($0.id) }
             selected = error?.id
-            time = error.map(replay.offset) ?? replay.trimStart
+            time = error.map(replay.offset) ?? replay.trimEnd
         }
         .onReceive(ticker) { _ in
             guard isPlaying else { return }

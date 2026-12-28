@@ -35,7 +35,6 @@ struct MenuContent: View {
     var body: some View {
         @Bindable var recorder = recorder
         Button("Save Last \(Int(recorder.bufferLength)) Seconds   \(HotKey.label)") {
-            openWindow(id: "main")
             model.save()
         }.disabled(!recorder.canSave)
         Toggle("Pause Recording", isOn: $recorder.isPaused)

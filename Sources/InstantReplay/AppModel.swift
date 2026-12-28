@@ -16,6 +16,7 @@ final class AppModel {
     var exportCode = true
     /// Set by the main window so other parts of the app can bring it forward.
     @ObservationIgnored var showWindow: () -> Void = {}
+    @ObservationIgnored private let notice = SavedNotice()
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     init() {
@@ -35,7 +36,11 @@ final class AppModel {
         guard !isSaving else { return }
         guard recorder.canSave else {
             NSSound.beep()
-            show("Nothing recorded yet")
+            if NSApp.isActive { show("Nothing recorded yet") } else {
+                notice.show("Nothing recorded yet", detail: "Start a dev server with replay run", symbol: "record.circle") {
+                    self.reveal(.live)
+                }
+            }
             return
         }
         isSaving = true
@@ -45,13 +50,32 @@ final class AppModel {
             do {
                 guard let replay = try await recorder.save() else { return }
                 replays.insert(replay, at: 0)
-                selection = .replay(replay.id)
-                showWindow()
-                NSApp.activate()
+                if NSApp.isActive {
+                    reveal(.replay(replay.id))
+                } else {
+                    // Saving from another app shouldn't pull the user out of it.
+                    let image = replay.frames.last.flatMap {
+                        NSImage(contentsOf: ReplayStore.folder(for: replay.id).appendingPathComponent($0.file))
+                    }
+                    notice.show("Replay saved", detail: replay.title, image: image, symbol: "checkmark.circle") {
+                        self.reveal(.replay(replay.id))
+                    }
+                }
             } catch {
                 recorder.errorMessage = "The replay couldn't be saved. \(error.localizedDescription)"
+                if !NSApp.isActive {
+                    notice.show("Replay not saved", detail: "Click to see why", symbol: "exclamationmark.triangle") {
+                        self.reveal(.live)
+                    }
+                }
             }
         }
+    }
+
+    private func reveal(_ selection: Selection) {
+        self.selection = selection
+        showWindow()
+        NSApp.activate()
     }
 
     func update(_ id: UUID, _ change: (inout Replay) -> Void) {
