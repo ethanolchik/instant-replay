@@ -23,6 +23,18 @@ app opens in a separate browser window, which is the one that gets recorded:
 replay run npm run dev
 ```
 
+## Use it with a coding agent
+
+Send a replay from the app, or let your agent look replays up itself. Turn on
+**Let agents look up replays** in Settings, or run:
+
+```bash
+replay skill install
+```
+
+Then ask Claude Code, Codex, OpenCode, Gemini or Pi to "look at my last replay".
+It runs `replay show`, which prints the newest replay for the project you're in.
+
 ## Privacy
 
 Recordings stay on your Mac, and dictation is turned into text there too. The recorded browser uses its own profile, so your

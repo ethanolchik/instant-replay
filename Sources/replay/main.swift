@@ -7,6 +7,9 @@ Usage:
   replay run <command> [args...]   Run a command and stream its output to Instant Replay
   replay open <url>                Open a page in the recorded browser
   replay save                      Save the last minute
+  replay list                      List recent replays, newest first
+  replay show [id]                 Print a replay for a coding agent: the newest in this project, or one from the list
+  replay skill install|remove      Let coding agents look up replays themselves, or stop them
 
 """
 
@@ -199,11 +202,60 @@ func sendOnce(_ message: WireMessage) -> Never {
     exit(UnixSocket.writeAll(fd, message.encoded()) ? 0 : 1)
 }
 
+func list() -> Never {
+    let replays = ReplayStore.loadAll()
+    if replays.isEmpty { fail("there are no replays yet") }
+    for replay in replays.prefix(20) { print(replay.summary()) }
+    exit(0)
+}
+
+func show(_ id: String?) -> Never {
+    let all = ReplayStore.loadAll()
+    if all.isEmpty { fail("there are no replays yet") }
+    let found: Replay
+    if let id {
+        let matches = ReplayStore.matching(all, id: id)
+        guard let match = matches.first else { fail("no replay starts with \(id). Run replay list to see them") }
+        if matches.count > 1 { fail("more than one replay starts with \(id). Use more of the id") }
+        found = match
+    } else {
+        let directory = FileManager.default.currentDirectoryPath
+        guard let newest = ReplayStore.inProject(all, directory: directory).first else {
+            fail("no replays were recorded in \(directory). The newest from any project is:\n\(all[0].summary())\nRun replay show \(all[0].shortID) to use it")
+        }
+        found = newest
+    }
+    Task.detached {
+        do {
+            let folder = try await Exporter.export(found, options: ExportOptions())
+            print(Exporter.prompt(for: found, in: folder))
+            exit(0)
+        } catch { fail("the replay couldn't be exported. \(error.localizedDescription)") }
+    }
+    dispatchMain()
+}
+
+func skill(_ action: String) -> Never {
+    do {
+        if action == "install" {
+            for file in try AgentSkill.install() { print("Added \(file.path)") }
+            print("Now ask your coding agent to look at your last replay. Restart it first if it's already open.")
+        } else {
+            try AgentSkill.remove()
+            print("Removed")
+        }
+        exit(0)
+    } catch { fail(error.localizedDescription) }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch arguments.first {
 case "run" where arguments.count > 1: run(Array(arguments.dropFirst()))
 case "save" where arguments.count == 1: sendOnce(WireMessage(.save))
 case "open" where arguments.count == 2: sendOnce(WireMessage(.open, text: arguments[1]))
+case "list" where arguments.count == 1: list()
+case "show" where arguments.count <= 2: show(arguments.dropFirst().first)
+case "skill" where arguments.count == 2 && ["install", "remove"].contains(arguments[1]): skill(arguments[1])
 case "help", "--help", "-h": print(usage, terminator: "")
 default:
     FileHandle.standardError.write(Data(usage.utf8))
