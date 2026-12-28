@@ -41,6 +41,11 @@ final class Recorder {
     @ObservationIgnored private var pruneTimer: Timer?
 
     var isActive: Bool { browserState == .open || sessions.contains { $0.exitCode == nil } }
+    /// How far back a replay saved now would reach.
+    var recordedSince: Date? {
+        let earliest = [events.first?.time, hasFrames ? frames.first?.time : nil].compactMap { $0 }.min()
+        return earliest.map { max($0, .now.addingTimeInterval(-bufferLength)) }
+    }
     var canSave: Bool { !events.isEmpty || hasFrames }
 
     func start() {

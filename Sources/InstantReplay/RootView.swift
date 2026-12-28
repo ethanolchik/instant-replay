@@ -48,7 +48,7 @@ private struct Sidebar: View {
             Label {
                 Text("Live")
             } icon: {
-                Image(systemName: "record.circle")
+                Image(systemName: "record.circle.fill")
                     .foregroundStyle(recorder.isActive && !recorder.isPaused ? .red : .secondary)
             }
             .tag(AppModel.Selection.live)
@@ -72,8 +72,7 @@ private struct Sidebar: View {
         }
         .overlay {
             if model.replays.isEmpty {
-                Text("Replays you save appear here.").font(.callout).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).padding()
+                ContentUnavailableView("No Replays Yet", systemImage: "film.stack", description: Text("Replays you save appear here."))
             }
         }
         .onDeleteCommand { if case .replay(let id) = model.selection { model.delete(id) } }
@@ -88,11 +87,12 @@ private struct ReplayRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            FrameImage(replay: replay, offset: replay.trimEnd)
+            FrameImage(replay: replay, offset: replay.trimEnd, maxPixels: 200)
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 52, height: 36)
+                .frame(width: 60, height: 40)
                 .background(.quaternary)
-                .clipShape(.rect(cornerRadius: 6))
+                .clipShape(.rect(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.primary.opacity(0.1), lineWidth: 1) }
             VStack(alignment: .leading, spacing: 2) {
                 if model.renaming == replay.id {
                     TextField("Name", text: $draft)
@@ -104,14 +104,15 @@ private struct ReplayRow: View {
                             if !editing { model.finishRenaming(replay.id, to: draft) }
                         }
                 } else {
-                    Text(replay.title).lineLimit(1).help(replay.title)
+                    Text(replay.title).fontWeight(.medium).lineLimit(1).help(replay.title)
                 }
                 HStack(spacing: 4) {
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
                         Text(replay.end, format: .relative(presentation: .named))
                     }
                     if replay.errorCount > 0 {
-                        Text("· \(replay.errorCount) error\(replay.errorCount == 1 ? "" : "s")")
+                        Text("·")
+                        Text("\(replay.errorCount) error\(replay.errorCount == 1 ? "" : "s")").foregroundStyle(.red)
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)

@@ -9,7 +9,7 @@ struct InstantReplayApp: App {
         Window("Instant Replay", id: "main") {
             RootView().environment(model).environment(model.recorder)
         }
-        .defaultSize(width: 1180, height: 760)
+        .defaultSize(width: 1320, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Save Replay") { model.save() }.keyboardShortcut("s")

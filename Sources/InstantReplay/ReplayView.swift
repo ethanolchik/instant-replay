@@ -17,11 +17,7 @@ struct ReplayView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if replay.frames.isEmpty { noVideo } else {
-                    FrameImage(replay: replay, offset: time)
-                        .aspectRatio(contentMode: .fit)
-                        .clipShape(.rect(cornerRadius: 12))
-                        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
-                        .padding(24)
+                    Stage(address: displayAddress(address(at: time))) { FrameImage(replay: replay, offset: time) }
                         .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 Divider()
@@ -66,6 +62,12 @@ struct ReplayView: View {
         }
     }
 
+    /// The page that was showing at a moment.
+    private func address(at time: Double) -> String? {
+        let visits = replay.events.filter { $0.kind == .navigation }
+        return (visits.last { replay.offset(of: $0) <= time + 0.01 } ?? visits.first)?.detail ?? replay.pageURL
+    }
+
     private var noVideo: some View {
         VStack(spacing: 14) {
             Image(systemName: "video.slash").font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
@@ -108,10 +110,11 @@ struct ReplayView: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
             ScrollViewReader { proxy in
-                List(events, selection: $selected) { event in
+                List(timed(events) { formatOffset(replay.offset(of: $0)) }, id: \.event.id, selection: $selected) { item in
+                    let event = item.event
                     let isHidden = replay.hidden.contains(event.id)
                     let offset = replay.offset(of: event)
-                    EventRow(event: event, time: formatOffset(offset),
+                    EventRow(event: event, time: item.time,
                              isDimmed: isHidden || offset < replay.trimStart || offset > replay.trimEnd)
                         .strikethrough(isHidden)
                         .listRowSeparator(.hidden)
@@ -131,15 +134,34 @@ struct ReplayView: View {
                 .onChange(of: current) { _, id in
                     if isPlaying, let id { withAnimation(.smooth) { proxy.scrollTo(id, anchor: .center) } }
                 }
-                .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
+                .task {
+                    // The details pane shrinks the list just after it appears, so scroll once that has settled.
+                    try? await Task.sleep(for: .milliseconds(80))
+                    if let selected { proxy.scrollTo(selected, anchor: .bottom) }
+                }
             }
             if let event = replay.events.first(where: { $0.id == selected }), let detail = event.detail {
                 Divider()
-                ScrollView {
-                    Text(detail).font(.callout.monospaced()).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        EventIcon(event: event)
+                        Text("Details").font(.headline)
+                        Spacer()
+                        Button("Copy", systemImage: "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(detail, forType: .string)
+                            model.show("Copied")
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).help("Copy details")
+                    }
+                    .padding(.horizontal, 16).padding(.top, 12)
+                    ScrollView {
+                        Text(detail).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
+                    }
                 }
-                .frame(height: 170)
+                .frame(height: 180)
+                .background(.background.secondary)
             }
         }
     }
@@ -149,36 +171,41 @@ struct ReplayView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Button {
                 if !isPlaying && (time >= replay.trimEnd - 0.05 || time < replay.trimStart) { time = replay.trimStart }
                 isPlaying.toggle()
             } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 22, height: 22)
-                    .contentTransition(.symbolEffect(.replace))
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 40, height: 40)
+                    .contentTransition(.symbolEffect(.replace)).contentShape(.circle)
             }
             .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            Text(formatOffset(time)).font(.callout.monospacedDigit()).frame(width: 58, alignment: .leading)
             Scrubber(replay: replay, time: $time, onScrub: { isPlaying = false }) { start, end in
                 model.update(replay.id) { $0.trimStart = start; $0.trimEnd = end }
             }
-            Text(formatOffset(replay.duration)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(formatOffset(time)).fontWeight(.medium)
+                Text(formatOffset(replay.duration)).foregroundStyle(.secondary)
+            }
+            .font(.callout.monospacedDigit()).frame(width: 56, alignment: .trailing)
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-        .padding([.horizontal, .bottom], 16).padding(.top, 8)
+        .padding(.leading, 12).padding(.trailing, 18).padding(.vertical, 10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding([.horizontal, .bottom], 14).padding(.top, 10)
     }
 }
 
-/// Shows every event as a mark, with a playhead and draggable trim handles.
+/// A filmstrip of the recording with a mark for each event, a playhead and draggable trim handles.
 private struct Scrubber: View {
     let replay: Replay
     @Binding var time: Double
     let onScrub: () -> Void
     let onTrim: (Double, Double) -> Void
     @State private var trim: (start: Double, end: Double)?
-    private let handle = 10.0
+    private let handle = 11.0
+    private let lane = 12.0
+    private let strip = 44.0
 
     var body: some View {
         GeometryReader { geometry in
@@ -188,44 +215,70 @@ private struct Scrubber: View {
             let x = { (t: Double) in handle + t / duration * track }
             let t = { (x: Double) in min(max((x - handle) / track * duration, 0), duration) }
 
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5))
+            VStack(spacing: 0) {
                 Canvas { context, size in
-                    for event in replay.events where !replay.hidden.contains(event.id) {
+                    // Errors are drawn last so they are never covered.
+                    let events = replay.events.filter { !replay.hidden.contains($0.id) }
+                    for event in events.filter({ $0.level != .error }) + events.filter({ $0.level == .error }) {
                         let isError = event.level == .error
-                        let height = isError ? size.height - 10 : 10
-                        let rect = CGRect(x: x(replay.offset(of: event)) - 1, y: (size.height - height) / 2, width: 2, height: height)
-                        context.fill(Path(roundedRect: rect, cornerRadius: 1),
-                                     with: .color(event.tint.opacity(isError ? 0.9 : 0.6)))
+                        let width = isError ? 7.0 : 4.0
+                        let rect = CGRect(x: x(replay.offset(of: event)) - width / 2, y: (size.height - 4 - width) / 2, width: width, height: width)
+                        context.fill(Path(ellipseIn: rect), with: .color(event.tint.opacity(isError ? 1 : 0.7)))
                     }
                 }
-                Rectangle().fill(.background.opacity(0.6)).frame(width: max(0, x(start) - handle))
-                Rectangle().fill(.background.opacity(0.6))
-                    .frame(width: max(0, geometry.size.width - x(end) - handle)).offset(x: x(end) + handle)
-                RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2)
-                    .frame(width: max(handle * 2, x(end) - x(start) + handle * 2)).offset(x: x(start) - handle)
-                    .allowsHitTesting(false)
-                Capsule().fill(.primary).frame(width: 3).offset(x: x(time) - 1.5).allowsHitTesting(false)
+                .frame(height: lane)
+                ZStack(alignment: .topLeading) {
+                    film(track: track, duration: duration).padding(.horizontal, handle)
+                    Rectangle().fill(Color(nsColor: .windowBackgroundColor).opacity(0.75)).frame(width: max(0, x(start) - handle))
+                    Rectangle().fill(Color(nsColor: .windowBackgroundColor).opacity(0.75))
+                        .frame(width: max(0, geometry.size.width - x(end) - handle)).offset(x: x(end) + handle)
+                    RoundedRectangle(cornerRadius: 9).strokeBorder(.tint, lineWidth: 2.5)
+                        .frame(width: max(handle * 2, x(end) - x(start) + handle * 2)).offset(x: x(start) - handle)
+                }
+                .frame(height: strip)
+                .background(.quaternary.opacity(0.5))
+                .clipShape(.rect(cornerRadius: 9))
             }
-            .clipShape(.rect(cornerRadius: 8))
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged {
                 onScrub()
                 time = t($0.location.x)
             })
-            .overlay(alignment: .topLeading) {
-                grip("Trim start").offset(x: x(start) - handle).gesture(DragGesture(coordinateSpace: .named("track")).onChanged {
+            .overlay(alignment: .bottomLeading) {
+                grip("Trim start", isLeading: true).offset(x: x(start) - handle).gesture(DragGesture(coordinateSpace: .named("track")).onChanged {
                     trim = (min(t($0.location.x), end - 0.5).clamped(0, duration), end)
                     time = trim!.start
                 }.onEnded { _ in commit() })
-                grip("Trim end").offset(x: x(end)).gesture(DragGesture(coordinateSpace: .named("track")).onChanged {
+                grip("Trim end", isLeading: false).offset(x: x(end)).gesture(DragGesture(coordinateSpace: .named("track")).onChanged {
                     trim = (start, max(t($0.location.x), start + 0.5).clamped(0, duration))
                     time = trim!.end
                 }.onEnded { _ in commit() })
             }
+            .overlay(alignment: .topLeading) {
+                Capsule().fill(.white).frame(width: 4, height: strip + 10)
+                    .shadow(color: .black.opacity(0.55), radius: 2)
+                    .offset(x: x(time) - 2, y: lane - 5).allowsHitTesting(false)
+            }
             .coordinateSpace(.named("track"))
         }
-        .frame(height: 36)
+        .frame(height: lane + strip)
+    }
+
+    @ViewBuilder private func film(track: Double, duration: Double) -> some View {
+        if !replay.frames.isEmpty {
+            let count = max(1, Int((track / 72).rounded()))
+            HStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    Color.clear
+                        .overlay {
+                            FrameImage(replay: replay, offset: (Double(index) + 0.5) / Double(count) * duration, maxPixels: 200)
+                                .aspectRatio(contentMode: .fill)
+                        }
+                        .clipped()
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 
     private func commit() {
@@ -233,10 +286,14 @@ private struct Scrubber: View {
         trim = nil
     }
 
-    private func grip(_ label: String) -> some View {
-        UnevenRoundedRectangle().fill(.tint)
-            .overlay { Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 14) }
-            .frame(width: handle, height: 36)
+    private func grip(_ label: String, isLeading: Bool) -> some View {
+        let radius = 9.0
+        return UnevenRoundedRectangle(
+            topLeadingRadius: isLeading ? radius : 0, bottomLeadingRadius: isLeading ? radius : 0,
+            bottomTrailingRadius: isLeading ? 0 : radius, topTrailingRadius: isLeading ? 0 : radius)
+            .fill(.tint)
+            .overlay { Capsule().fill(.white.opacity(0.9)).frame(width: 2.5, height: 16) }
+            .frame(width: handle, height: strip)
             .contentShape(.rect).pointerStyle(.columnResize)
             .accessibilityLabel(label)
     }

@@ -52,11 +52,8 @@ struct LiveView: View {
     private var preview: some View {
         VStack(spacing: 0) {
             if let frame = recorder.latestFrame {
-                Image(nsImage: frame).resizable().aspectRatio(contentMode: .fit)
-                    .clipShape(.rect(cornerRadius: 12))
-                    .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Stage(address: displayAddress(recorder.pageURL)) { Image(nsImage: frame).resizable() }
+                    .overlay(alignment: .bottom) { RecordingPill().padding(.bottom, 16) }
             } else {
                 VStack(spacing: 14) {
                     if recorder.browserState == .opening {
@@ -70,8 +67,9 @@ struct LiveView: View {
                             Button("Open \(url.host() ?? "")\(url.port.map { ":\($0)" } ?? "")") { recorder.openBrowser(url) }
                                 .buttonStyle(.glassProminent).controlSize(.large)
                         } else {
-                            Text("Recording your server").font(.title2.weight(.semibold))
-                            Text("Open the page here to record video, clicks and requests too.").foregroundStyle(.secondary)
+                            Text(recorder.isActive ? "Recording your server" : "Your server has stopped").font(.title2.weight(.semibold))
+                            Text(recorder.isActive ? "Open the page here to record video, clicks and requests too."
+                                 : "You can still save what was recorded, or open another page.").foregroundStyle(.secondary)
                             AddressField().frame(maxWidth: 320)
                         }
                     }
@@ -92,16 +90,38 @@ struct LiveView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
-            List(events) { event in
-                EventRow(event: event, time: event.time.formatted(.dateTime.hour().minute().second()))
+            List(timed(events) { $0.time.formatted(.dateTime.hour().minute().second()) }, id: \.event.id) { item in
+                EventRow(event: item.event, time: item.time)
                     .listRowSeparator(.hidden)
-                    .help(event.detail ?? event.title)
+                    .help(item.event.detail ?? item.event.title)
             }
             .listStyle(.plain)
             .defaultScrollAnchor(.bottom)
             .overlay {
-                if events.isEmpty { Text("Waiting for activity…").foregroundStyle(.secondary) }
+                if events.isEmpty {
+                    ContentUnavailableView("Waiting for Activity", systemImage: "waveform.path", description: Text("Clicks, requests and logs show up here."))
+                }
             }
+        }
+    }
+}
+
+/// Shows that recording is on, and how much could be saved right now.
+private struct RecordingPill: View {
+    @Environment(Recorder.self) private var recorder
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = Int(context.date.timeIntervalSince(recorder.recordedSince ?? context.date).rounded())
+            HStack(spacing: 8) {
+                Image(systemName: recorder.isPaused ? "pause.fill" : "circle.fill")
+                    .font(.system(size: 9)).foregroundStyle(recorder.isPaused ? Color.secondary : .red)
+                    .symbolEffect(.pulse, isActive: !recorder.isPaused && recorder.isActive)
+                Text(recorder.isPaused ? "Paused" : "Last \(max(0, seconds)) seconds").monospacedDigit()
+            }
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .glassEffect(.regular, in: .capsule)
         }
     }
 }
@@ -111,11 +131,13 @@ struct AddressField: View {
     @State private var text = ""
 
     var body: some View {
-        HStack {
-            TextField("localhost:3000", text: $text).textFieldStyle(.roundedBorder).onSubmit(open)
+        HStack(spacing: 8) {
+            Image(systemName: "globe").foregroundStyle(.secondary)
+            TextField("localhost:3000", text: $text).textFieldStyle(.plain).font(.body.monospaced()).onSubmit(open)
             Button("Open", action: open).disabled(Recorder.url(from: text) == nil)
         }
-        .controlSize(.large)
+        .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
     }
 
     private func open() {
@@ -128,40 +150,45 @@ struct WelcomeView: View {
     private let example = "replay run npm run dev"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Catch the bug you just saw").font(.largeTitle.weight(.bold))
-                Text("Instant Replay remembers the last minute of your app. When something breaks, press \(HotKey.label) to keep it.")
-                    .font(.title3).foregroundStyle(.secondary)
+        VStack(spacing: 32) {
+            VStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+                    .shadow(color: .black.opacity(0.25), radius: 14, y: 8).accessibilityHidden(true)
+                Text("Catch the bug you just saw").font(.system(size: 30, weight: .bold))
+                Text("Instant Replay remembers the last minute of your app.\nWhen something breaks, press **\(HotKey.label)** to keep it.")
+                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Start your dev server with").font(.headline)
-                HStack {
-                    Text(example).font(.title3.monospaced()).textSelection(.enabled)
-                    Spacer()
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(example, forType: .string)
-                        model.show("Copied")
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Start your dev server with").font(.headline)
+                    HStack(spacing: 10) {
+                        Image(systemName: "terminal").foregroundStyle(.secondary)
+                        Text(example).font(.body.monospaced()).textSelection(.enabled)
+                        Spacer()
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(example, forType: .string)
+                            model.show("Copied")
+                        }
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless)
-                }
-                .padding(14)
-                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 12))
-                if !model.isCommandInstalled {
-                    HStack {
-                        Text("The replay command isn't installed yet.").foregroundStyle(.secondary)
-                        Button("Install Command") { model.installCommand() }
+                    .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+                    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+                    if !model.isCommandInstalled {
+                        HStack {
+                            Text("The replay command isn't installed yet.").foregroundStyle(.secondary)
+                            Button("Install Command") { model.installCommand() }.buttonStyle(.link)
+                        }
+                        .font(.callout)
                     }
                 }
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Or record a page that's already running").font(.headline)
-                AddressField()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Or record a page that's already running").font(.headline)
+                    AddressField()
+                }
             }
         }
         // A flexible width lets the text wrap to almost nothing, making the window's content far too tall.
-        .frame(width: 520)
+        .frame(width: 460)
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
