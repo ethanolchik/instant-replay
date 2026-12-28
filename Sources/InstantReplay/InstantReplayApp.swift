@@ -13,6 +13,11 @@ struct InstantReplayApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Save Replay") { model.save() }.keyboardShortcut("s")
+                Button("Rename Replay") {
+                    if case .replay(let id) = model.selection { model.renaming = id }
+                }
+                .keyboardShortcut("r")
+                .disabled(model.selection == .live || model.selection == nil)
             }
         }
 

@@ -59,6 +59,8 @@ private struct Sidebar: View {
                         ReplayRow(replay: replay)
                             .tag(AppModel.Selection.replay(replay.id))
                             .contextMenu {
+                                Button("Rename") { model.renaming = replay.id }
+                                Divider()
                                 Button("Copy for Agent") { model.copyForAgent(replay) }
                                 Button("Show in Finder") { model.showInFinder(replay) }
                                 Divider()
@@ -80,6 +82,9 @@ private struct Sidebar: View {
 
 private struct ReplayRow: View {
     let replay: Replay
+    @Environment(AppModel.self) private var model
+    @State private var draft = ""
+    @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -89,9 +94,22 @@ private struct ReplayRow: View {
                 .background(.quaternary)
                 .clipShape(.rect(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 2) {
-                Text(replay.title).lineLimit(1)
+                if model.renaming == replay.id {
+                    TextField("Name", text: $draft)
+                        .textFieldStyle(.plain).focused($isEditing)
+                        .onAppear { draft = replay.title; isEditing = true }
+                        .onSubmit { model.finishRenaming(replay.id, to: draft) }
+                        .onExitCommand { model.renaming = nil }
+                        .onChange(of: isEditing) { _, editing in
+                            if !editing { model.finishRenaming(replay.id, to: draft) }
+                        }
+                } else {
+                    Text(replay.title).lineLimit(1).help(replay.title)
+                }
                 HStack(spacing: 4) {
-                    Text(replay.end, format: .relative(presentation: .named))
+                    TimelineView(.periodic(from: .now, by: 30)) { _ in
+                        Text(replay.end, format: .relative(presentation: .named))
+                    }
                     if replay.errorCount > 0 {
                         Text("· \(replay.errorCount) error\(replay.errorCount == 1 ? "" : "s")")
                     }

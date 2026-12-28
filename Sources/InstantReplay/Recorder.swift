@@ -22,6 +22,7 @@ final class Recorder {
     private(set) var browserState = BrowserState.closed
     private(set) var detectedURL: URL?
     private(set) var pageURL: String?
+    @ObservationIgnored private var pageTitle: String?
     var isPaused = false
     var errorMessage: String?
     var bufferLength: Double = UserDefaults.standard.object(forKey: "bufferLength") as? Double ?? 60 {
@@ -135,7 +136,10 @@ final class Recorder {
         case .page(let url):
             if browserState == .opening { browser?.activate() }
             browserState = .open
+            if pageURL != url { pageTitle = nil }
             pageURL = url
+        case .pageTitle(let title, let url):
+            if url == pageURL { pageTitle = title }
         case .requestFinished(let id, let status, let duration, let error):
             change(id) {
                 $0.status = status
@@ -190,9 +194,9 @@ final class Recorder {
         let frames = Array(frames[min(firstFrame, frames.count)...])
 
         let session = sessions.last ?? lastSession
-        let title = events.last { $0.level == .error }?.title ?? pageURL.map(ChromeBrowser.shortURL) ?? session?.name ?? "Replay"
+        let title = replayTitle(events: events, pageTitle: pageTitle, pageURL: pageURL, project: session?.name)
         let replay = Replay(
-            title: String(title.prefix(160)), start: start, end: end, command: session?.command,
+            title: title, start: start, end: end, command: session?.command,
             projectPath: session?.directory, pageURL: pageURL, events: events)
         return try await Task.detached(priority: .userInitiated) {
             var replay = replay

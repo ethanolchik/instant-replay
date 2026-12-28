@@ -65,3 +65,15 @@ func redactsSecrets(text: String, secret: String) {
     #expect(replay.frame(at: 3.9)?.offset == 2)
     #expect(replay.frame(at: 99)?.offset == 4)
 }
+
+@Test func namesReplaysAfterTheErrorThenThePage() {
+    let log = ReplayEvent(kind: .server, title: "ready")
+    let error = ReplayEvent(kind: .console, level: .error, title: "Boom")
+    let root = "http://localhost:8080/"
+    #expect(replayTitle(events: [error, log], pageTitle: "Home", pageURL: root, project: "shop") == "Boom")
+    #expect(replayTitle(events: [log], pageTitle: "Home", pageURL: root, project: "shop") == "Home")
+    #expect(replayTitle(events: [], pageTitle: " ", pageURL: root + "cart", project: "shop") == "/cart")
+    #expect(replayTitle(events: [], pageTitle: nil, pageURL: root, project: "shop") == "shop")
+    #expect(replayTitle(events: [], pageTitle: nil, pageURL: root, project: nil) == "localhost")
+    #expect(replayTitle(events: [], pageTitle: nil, pageURL: nil, project: nil) == "Replay")
+}
