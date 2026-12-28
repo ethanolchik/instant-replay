@@ -8,6 +8,7 @@ let package = Package(
         .target(name: "CPty"),
         .target(name: "ReplayCore"),
         .executableTarget(name: "replay", dependencies: ["ReplayCore", "CPty"]),
+        .executableTarget(name: "InstantReplay", dependencies: ["ReplayCore", "CPty"]),
         .testTarget(name: "ReplayCoreTests", dependencies: ["ReplayCore"]),
     ],
     swiftLanguageModes: [.v5]
