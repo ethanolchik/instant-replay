@@ -24,6 +24,8 @@ final class AppModel {
     init() {
         recorder.start()
         replays = ReplayStore.loadAll()
+        // Keep the instructions in step with this version of the app.
+        if isSkillInstalled { _ = try? AgentSkill.install() }
         recorder.onSaveRequested = { [weak self] in self?.save() }
         recorder.onURLDetected = { [weak self] in
             self?.selection = .live
@@ -192,6 +194,17 @@ final class AppModel {
         ["/opt/homebrew/bin/replay", "/usr/local/bin/replay"].contains {
             URL(fileURLWithPath: $0).resolvingSymlinksInPath().path == bundledCommand.resolvingSymlinksInPath().path
         }
+    }
+
+    /// Whether coding agents have been told how to look up replays.
+    private(set) var isSkillInstalled = AgentSkill.isInstalled()
+
+    func setSkillInstalled(_ isOn: Bool) {
+        do {
+            if isOn { try AgentSkill.install() } else { try AgentSkill.remove() }
+            if isOn && !isCommandInstalled { installCommand() }
+        } catch { recorder.errorMessage = error.localizedDescription }
+        isSkillInstalled = AgentSkill.isInstalled()
     }
 
     func installCommand() {

@@ -80,6 +80,10 @@ struct SettingsView: View {
             BufferLengthPicker().labelStyle(.titleOnly)
             Toggle("Open the recorded browser when a dev server starts", isOn: $recorder.opensAutomatically)
             PreferredAgentPicker()
+            Toggle(isOn: Binding { model.isSkillInstalled } set: { model.setSkillInstalled($0) }) {
+                Text("Let agents look up replays")
+                Text("Then you can ask yours to “look at my last replay”.")
+            }
             LabeledContent("Save shortcut") { ShortcutRecorder() }
             LabeledContent("replay command") {
                 if model.isCommandInstalled { Text("Installed") } else { Button("Install") { model.installCommand() } }
