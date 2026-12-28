@@ -345,6 +345,9 @@ final class ChromeBrowser: @unchecked Sendable {
     /// Reports the page's title, plus clicks and form submissions by label. It never reads what was typed.
     private static let script = """
     (() => {
+      // A page that is still loading when the recorder connects can be given this script twice.
+      if (globalThis.instantReplayIsRecording) return;
+      globalThis.instantReplayIsRecording = true;
       const post = (message) => { try { \(binding)(JSON.stringify(message)) } catch {} };
       const send = (title, detail) => post({ title, detail });
       if (window === top) {
