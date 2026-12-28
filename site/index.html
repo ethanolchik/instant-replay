@@ -1,15 +1,115 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instant Replay</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 17px/1.5 -apple-system, sans-serif; max-width: 36rem; margin: 20vh auto; padding: 0 1.5rem; }
-  pre { font: 14px/1.5 ui-monospace, monospace; padding: 1rem; border-radius: 12px; overflow-x: auto; background: color-mix(in srgb, currentColor 8%, transparent); }
-</style>
-<h1>Instant Replay</h1>
-<p>Save the last minute of a bug after it happens, and hand it to your coding agent.</p>
-<pre>curl -fsSL https://replay.ethanolchik.me/install.sh | sh</pre>
-<p>Needs macOS 26 or later on Apple silicon, and Chrome, Edge, Brave or Chromium.</p>
+<title>Instant Replay: rewind the bug you just saw</title>
+<meta name="description" content="A Mac app that keeps the last minute of the web app you're building, so you can rewind a bug and hand it to your coding agent.">
+<meta property="og:title" content="Instant Replay">
+<meta property="og:description" content="Rewind the bug you just saw, and hand it to your coding agent.">
+<meta property="og:image" content="https://replay.ethanolchik.me/share.jpg">
+<meta property="og:url" content="https://replay.ethanolchik.me/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#070a11">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <symbol id="i-page" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c3.6 3.5 3.6 7.5 0 11M8 2.5c-3.6 3.5-3.6 7.5 0 11"/></symbol>
+  <symbol id="i-log" viewBox="0 0 16 16"><path d="m4 5 3 3-3 3M8.5 11.5H12"/></symbol>
+  <symbol id="i-click" viewBox="0 0 16 16"><path d="m7 7 6 2.2-2.7 1.1L9.2 13zM6.5 2v1.5M2 6.5h1.5M3.3 3.3l1.1 1.1M9.7 3.3 8.6 4.4"/></symbol>
+  <symbol id="i-request" viewBox="0 0 16 16"><path d="M5.5 12.5v-9L3 6M10.5 3.5v9L13 10"/></symbol>
+  <symbol id="i-error" viewBox="0 0 16 16"><path d="M8 3v6M8 12.2v.3"/></symbol>
+</svg>
+
+<div class="hero">
+  <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+  <header class="wrap top">
+    <a class="brand" href="/"><img src="icon.webp" width="32" height="32" alt="">Instant Replay</a>
+    <a class="link github" href="https://github.com/ethanolchik/instant-replay"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.590c.4.070.550-.170.550-.380v-1.490c-2.230.480-2.690-.950-2.690-.950-.360-.920-.890-1.170-.890-1.170-.730-.500.050-.490.050-.490.800.060 1.230.830 1.230.830.710 1.220 1.870.870 2.330.660.070-.520.280-.870.500-1.070-1.770-.200-3.640-.890-3.640-3.950 0-.870.310-1.590.820-2.150-.080-.200-.360-1.020.080-2.120 0 0 .670-.210 2.200.820a7.600 7.600 0 0 1 4 0c1.530-1.040 2.200-.820 2.200-.820.440 1.100.160 1.920.080 2.120.510.560.820 1.270.820 2.150 0 3.070-1.870 3.750-3.650 3.950.290.250.540.730.540 1.480v2.200c0 .210.150.460.550.380A8 8 0 0 0 8 0z"/></svg>GitHub</a>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>Catch the bug<br>you just saw.</h1>
+      <p>Instant Replay keeps the last minute of the web app you’re building, so you can rewind a bug and hand it to your coding agent.</p>
+      <div class="install"><code>curl -fsSL https://replay.ethanolchik.me/install.sh | sh</code><button type="button">Copy</button></div>
+      <small>For macOS 26 on Apple silicon, with Chrome or another Chromium browser</small>
+    </section>
+
+    <section class="wrap" aria-label="Try a replay">
+      <div class="window" id="demo">
+        <div class="bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="title">Checkout never finishes<small>shop · main</small></span>
+          <span class="send" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M14.6 1.4 1.5 6.3l4.6 2.2zM14.6 1.4 9.7 14.5 7.5 9.9z"/></svg>Send to Claude</span>
+        </div>
+        <div class="stage">
+          <div class="preview" aria-hidden="true"><div class="browser">
+            <div class="url"><span>localhost:3000</span></div>
+            <div class="view"><div class="shop">
+              <div class="shop-top"><b>Fern &amp; Co.</b><span>Basket (<span id="count">3</span>)</span></div>
+              <div class="shop-main">
+                <div>
+                  <h3>Your basket</h3>
+                  <div class="item"><i style="--bag:#7a4b2a"></i><div><b>Ethiopia Guji</b>2 × 250 g</div></div>
+                  <div class="item"><i style="--bag:#c8963e"></i><div><b>House blend</b><span id="qty">1</span> × 1 kg</div><span class="plus" id="plus">+</span></div>
+                </div>
+                <div class="pay"><b>Total £<span id="total">46.50</span></b>Free delivery on Tuesday<span class="order" id="order">Place order</span><span class="note" id="note">&nbsp;</span></div>
+              </div>
+            </div></div>
+          </div></div>
+          <ol class="events" id="events"></ol>
+        </div>
+        <div class="controls">
+          <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 16 16"><path class="i-play" d="M4 2.2v11.6L13.5 8z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+          <div class="track">
+            <div class="marks" id="marks" aria-hidden="true"></div>
+            <div class="film" id="film" aria-hidden="true"></div>
+            <div class="head" id="head" aria-hidden="true"><span>Drag to rewind</span></div>
+            <input type="range" id="scrub" min="0" max="12" step="0.05" value="7" aria-label="Rewind the replay">
+          </div>
+          <output id="clock"></output>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<section class="wrap cards">
+  <article class="card">
+    <div class="scene tape" aria-hidden="true"><div class="reel" id="reel"></div><div class="ends"><span>1 minute ago</span><span><i></i>Now</span></div></div>
+    <h2>It’s always keeping the last minute</h2>
+    <p>Start your dev server with <code>replay run npm run dev</code>. The page, clicks, requests, console and server logs are kept together.</p>
+  </article>
+  <article class="card">
+    <div class="scene press" aria-hidden="true"><div class="toast"><img src="icon.webp" width="34" height="34" alt=""><span><b>Replay saved</b>Checkout never finishes</span></div><div class="keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>R</kbd></div></div>
+    <h2>Something broke? Press the shortcut</h2>
+    <p>You don’t have to make the bug happen again. The minute before you pressed is already saved.</p>
+  </article>
+  <article class="card wide">
+    <div>
+      <h2>Your agent sees what you saw</h2>
+      <p>Ask it to look at your last replay. It gets screenshots, the exact things you clicked and the first error, so you don’t have to describe any of it.</p>
+      <p>Works with Claude Code, Codex, OpenCode, Gemini and Pi. Recordings stay on your Mac until you share one.</p>
+    </div>
+    <div class="terminal" id="terminal">
+      <p class="you">look at my last replay and fix it</p>
+      <p class="run"><b>replay show</b></p>
+      <p class="out">00:02.6  Click “+”<br>00:05.4  Click “Place order”<br><em>00:05.4  POST /api/checkout → 500<br>         no such column: total</em></p>
+      <p class="say">Checkout saves a <b>total</b>, but the orders table has no such column. I’ll add the missing migration.</p>
+    </div>
+  </article>
+</section>
+
+<section class="end">
+  <canvas class="sky" id="sky-end" aria-hidden="true"></canvas>
+  <img src="icon.webp" width="112" height="112" alt="">
+  <div class="install"><code>curl -fsSL https://replay.ethanolchik.me/install.sh | sh</code><button type="button">Copy</button></div>
+  <small>Run it again whenever you want to update</small>
+  <footer>Made by <a class="link" href="https://ethanolchik.me">Ethan Olchik</a></footer>
+</section>
+<script src="sky.js"></script>
+<script src="demo.js"></script>
+</body>
 </html>
