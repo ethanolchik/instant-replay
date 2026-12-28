@@ -112,7 +112,9 @@ private struct ReplayRow: View {
                     Text(replay.title).lineLimit(1).help(replay.title)
                 }
                 HStack(spacing: 4) {
-                    Text(replay.end, format: .relative(presentation: .named))
+                    TimelineView(.periodic(from: .now, by: 30)) { _ in
+                        Text(replay.end, format: .relative(presentation: .named))
+                    }
                     if replay.errorCount > 0 {
                         Text("· \(replay.errorCount) error\(replay.errorCount == 1 ? "" : "s")")
                     }
