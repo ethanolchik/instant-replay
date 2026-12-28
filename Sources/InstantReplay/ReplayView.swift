@@ -48,6 +48,8 @@ struct ReplayView: View {
                 .help("Export this replay and copy a prompt that points your coding agent to it")
                 .disabled(model.isExporting)
             }
+            ToolbarSpacer(.fixed)
+            ToolbarItem { MoreMenu() }
         }
         .onAppear {
             // Open on the moment that went wrong, or else on what was showing when the replay was saved.
