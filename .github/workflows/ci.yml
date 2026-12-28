@@ -28,3 +28,8 @@ jobs:
         run: |
           codesign --verify --deep --strict build/InstantReplay.app
           build/InstantReplay.app/Contents/Helpers/replay help
+      - name: Try the installer
+        run: |
+          mkdir -p build/site && cp site/* build/site
+          ./scripts/package.sh build/site
+          ./scripts/test-install.sh build/site

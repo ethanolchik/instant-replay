@@ -7,16 +7,15 @@ page, clicks, requests, console errors and your dev server's output. When
 something breaks, press ⌃⌥R to keep it, review it on one timeline, and hand it
 to your coding agent.
 
-## Build and run
+## Install
 
-Needs macOS 26 or later, Xcode, and Chrome, Edge, Brave or Chromium.
+Needs macOS 26 or later on Apple silicon, and Chrome, Edge, Brave or Chromium.
 
 ```bash
-./scripts/build-app.sh
-open build/InstantReplay.app
+curl -fsSL https://replay.ethanolchik.me/install.sh | sh
 ```
 
-Click **Install Command** in the app, then start your dev server through it. Your
+Run it again to update. Then start your dev server through Instant Replay. Your
 app opens in a separate browser window, which is the one that gets recorded:
 
 ```bash
@@ -25,7 +24,8 @@ replay run npm run dev
 
 ## Use it with a coding agent
 
-Send a replay from the app, or let your agent look replays up itself. Turn on
+Send a replay from the app, or let your agent look replays up itself. The
+installer sets this up. If you built the app yourself, turn on
 **Let agents look up replays** in Settings, or run:
 
 ```bash
@@ -34,6 +34,18 @@ replay skill install
 
 Then ask Claude Code, Codex, OpenCode, Gemini or Pi to "look at my last replay".
 It runs `replay show`, which prints the newest replay for the project you're in.
+
+## Build it yourself
+
+Needs Xcode. Click **Install Command** in the app afterwards.
+
+```bash
+./scripts/build-app.sh
+open build/InstantReplay.app
+```
+
+To release a version, push a tag such as `v0.2.0`. It's built, tested and
+published to replay.ethanolchik.me.
 
 ## Privacy
 
