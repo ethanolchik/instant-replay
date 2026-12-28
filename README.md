@@ -1,10 +1,30 @@
-# Instant Replay (working title)
+# Instant Replay
 
-Save the last 60 seconds of a bug after it happens, on macOS.
+Save the last minute of a bug after it happens, on macOS.
 
-**Status:** in design. Nothing is built yet.
+Instant Replay keeps a rolling recording of a web app you're developing: the
+page, clicks, requests, console errors and your dev server's output. When
+something breaks, press ⌃⌥R to keep it, review it on one timeline, and hand it
+to your coding agent.
 
-A Mac app keeps a rolling recording of one chosen window, alongside output from
-commands started with `replay run <command>`. When a bug happens, a hotkey saves
-the video, logs and git state on one shared timeline, ready to review and hand to
-a teammate or coding agent.
+## Build and run
+
+Needs macOS 26 or later, Xcode, and Chrome, Edge, Brave or Chromium.
+
+```bash
+./scripts/build-app.sh
+open build/InstantReplay.app
+```
+
+Click **Install Command** in the app, then start your dev server through it:
+
+```bash
+replay run npm run dev
+```
+
+## Privacy
+
+Recordings stay on your Mac. The recorded browser uses its own profile, so your
+normal tabs and logins aren't touched. Typed text isn't logged, and common kinds
+of credentials are removed from logs and diffs. That removal is best effort, and
+the video shows whatever was on the page, so check a replay before sharing it.
