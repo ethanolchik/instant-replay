@@ -1,5 +1,5 @@
+import AppKit
 import CPty
-import Foundation
 import ReplayCore
 
 /// Everything the recorder learns from the browser.
@@ -71,6 +71,14 @@ final class ChromeBrowser: @unchecked Sendable {
 
     func open(_ url: URL) {
         queue.async { self.send("Target.createTarget", ["url": url.absoluteString]) }
+    }
+
+    /// Brings the recorded window forward, so it isn't mistaken for the user's usual browser.
+    @MainActor func activate() {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
+        if NSApp.isActive { NSApp.yieldActivation(to: app) }
+        app.activate(options: .activateAllWindows)
+        queue.async { if let session = self.sessions.keys.first { self.send("Page.bringToFront", session: session) } }
     }
 
     func quit() {

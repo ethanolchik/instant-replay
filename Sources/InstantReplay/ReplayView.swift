@@ -5,6 +5,7 @@ import SwiftUI
 struct ReplayView: View {
     let replay: Replay
     @Environment(AppModel.self) private var model
+    @Environment(Recorder.self) private var recorder
     @State private var time = 0.0
     @State private var isPlaying = false
     @State private var filter = EventFilter.all
@@ -15,7 +16,7 @@ struct ReplayView: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                if !replay.frames.isEmpty {
+                if replay.frames.isEmpty { noVideo } else {
                     FrameImage(replay: replay, offset: time)
                         .aspectRatio(contentMode: .fit)
                         .clipShape(.rect(cornerRadius: 12))
@@ -24,7 +25,7 @@ struct ReplayView: View {
                         .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 Divider()
-                timeline.frame(minWidth: 320, maxWidth: replay.frames.isEmpty ? .infinity : 440, maxHeight: .infinity)
+                timeline.frame(minWidth: 320, maxWidth: 440, maxHeight: .infinity)
             }
             controls
         }
@@ -63,6 +64,21 @@ struct ReplayView: View {
             time += 1 / 30
             if time >= replay.trimEnd { time = replay.trimEnd; isPlaying = false }
         }
+    }
+
+    private var noVideo: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "video.slash").font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
+            Text("This replay has no video").font(.title2.weight(.semibold))
+            Text("The page wasn't open in the recorded browser, so only server output was saved. Pages in your usual browser aren't recorded.")
+                .foregroundStyle(.secondary).frame(width: 320)
+            if let url = recorder.detectedURL, recorder.browserState == .closed {
+                Button("Open Recorded Browser") { recorder.openBrowser(url); model.selection = .live }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var subtitle: String {

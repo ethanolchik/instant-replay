@@ -27,6 +27,10 @@ final class Recorder {
     var bufferLength: Double = UserDefaults.standard.object(forKey: "bufferLength") as? Double ?? 60 {
         didSet { UserDefaults.standard.set(bufferLength, forKey: "bufferLength") }
     }
+    /// Only the recorded browser is captured, so open it as soon as the dev server is ready.
+    var opensAutomatically = UserDefaults.standard.object(forKey: "opensAutomatically") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(opensAutomatically, forKey: "opensAutomatically") }
+    }
     @ObservationIgnored var onSaveRequested: () -> Void = {}
     @ObservationIgnored var onURLDetected: () -> Void = {}
 
@@ -102,7 +106,9 @@ final class Recorder {
             guard let text = message.text else { return }
             if let url = LogReader.localURL(in: text), detectedURL == nil {
                 detectedURL = url
-                if browserState == .closed { onURLDetected() }
+                if browserState == .closed {
+                    if opensAutomatically { openBrowser(url) } else { onURLDetected() }
+                }
             }
             add(ReplayEvent(time: message.time, kind: .server, level: LogReader.level(of: text), title: text))
         case .exit:
@@ -121,12 +127,13 @@ final class Recorder {
         switch update {
         case .event(let event): add(event)
         case .frame(let frame):
-            browserState = .open
-            guard !isPaused else { return }
+            // Frames before the first page are just the blank tab.
+            guard !isPaused, browserState == .open else { return }
             frames.append(frame)
             hasFrames = true
             latestFrame = NSImage(data: frame.data)
         case .page(let url):
+            if browserState == .opening { browser?.activate() }
             browserState = .open
             pageURL = url
         case .requestFinished(let id, let status, let duration, let error):
