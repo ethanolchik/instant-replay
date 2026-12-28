@@ -43,12 +43,7 @@ struct ReplayView: View {
             }
             ToolbarSpacer(.fixed)
             ToolbarItem {
-                Button { model.copyForAgent(replay) } label: {
-                    Label(model.isExporting ? "Exporting…" : "Copy for Agent", systemImage: "sparkles").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.glassProminent)
-                .help("Export this replay and copy a prompt that points your coding agent to it")
-                .disabled(model.isExporting)
+                SendButton(replay: replay)
             }
             ToolbarSpacer(.fixed)
             ToolbarItem { MoreMenu() }
@@ -359,4 +354,38 @@ private struct Scrubber: View {
 
 private extension Double {
     func clamped(_ low: Double, _ high: Double) -> Double { Swift.min(Swift.max(self, low), high) }
+}
+
+/// Sends the replay to the coding agent in use. The arrow offers the others, and copying.
+private struct SendButton: View {
+    let replay: Replay
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let targets = model.agents.ordered(for: replay.projectPath)
+        let first = model.agents.main(for: replay.projectPath)
+        Menu {
+            ForEach(targets) { target in
+                Button { model.send(replay, to: target) } label: {
+                    Label {
+                        Text("Send to \(target.menuName)")
+                    } icon: {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: target.appURL.path))
+                    }
+                }
+            }
+            Divider()
+            Button("Copy Message", systemImage: "doc.on.doc") { model.copyForAgent(replay) }
+        } label: {
+            Label(model.isExporting ? "Exporting…" : first.map { "Send to \($0.name)" } ?? "Copy for Agent",
+                  systemImage: first == nil ? "doc.on.doc" : "paperplane.fill")
+                .labelStyle(.titleAndIcon)
+        } primaryAction: {
+            if let first { model.send(replay, to: first) } else { model.copyForAgent(replay) }
+        }
+        .menuStyle(.button).buttonStyle(.glassProminent)
+        .help(first.map { "Send this replay to \($0.menuName)" } ?? "Copy a message for your coding agent")
+        .disabled(model.isExporting)
+        .onAppear { model.agents.refresh() }
+    }
 }
