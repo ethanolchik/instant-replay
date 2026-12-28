@@ -342,7 +342,8 @@ final class ChromeBrowser: @unchecked Sendable {
         return isLocal ? path : (url.host ?? "") + path
     }
 
-    /// Reports the page's title, plus clicks and form submissions by label. It never reads what was typed.
+    /// Reports the page's title, clicks, form submissions, and what sliders, checkboxes and menus were set to.
+    /// It never reads what was typed.
     private static let script = """
     (() => {
       const post = (message) => { try { \(binding)(JSON.stringify(message)) } catch {} };
@@ -359,13 +360,25 @@ final class ChromeBrowser: @unchecked Sendable {
           if (document.head) new MutationObserver(report).observe(document.head, { childList: true, subtree: true, characterData: true });
         });
       }
+      // A label can wrap its control, whose own text (such as a menu's options) isn't part of the name.
+      const labelText = (el) => {
+        const copy = el.labels?.[0]?.cloneNode(true);
+        copy?.querySelectorAll('select, textarea, button').forEach((control) => control.remove());
+        return copy?.textContent.trim();
+      };
       const label = (el) => {
         const text = el.getAttribute('aria-label')
           || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
-              ? (['button', 'submit', 'reset'].includes(el.type) ? el.value : (el.labels?.[0]?.innerText || el.placeholder || el.name))
+              ? (['button', 'submit', 'reset'].includes(el.type) ? el.value : (labelText(el) || el.placeholder || el.name))
               : el.innerText)
           || el.title || el.id || '';
         return text.trim().replace(/\\s+/g, ' ').slice(0, 60);
+      };
+      const kinds = { range: 'slider', checkbox: 'checkbox', radio: 'option', 'select-one': 'menu', 'select-multiple': 'menu' };
+      const describe = (el) => {
+        const name = label(el);
+        const kind = kinds[el.type];
+        return [kind, name ? '“' + name + '”' : kind ? '' : el.tagName.toLowerCase()].filter(Boolean).join(' ');
       };
       const path = (el) => {
         const parts = [];
@@ -380,8 +393,17 @@ final class ChromeBrowser: @unchecked Sendable {
         const origin = e.composedPath()[0];
         if (!(origin instanceof Element)) return;
         const el = origin.closest('button, a, input, select, textarea, label, summary, [role], [onclick]') || origin;
-        const name = label(el);
-        send('Click ' + (name ? '“' + name + '”' : el.tagName.toLowerCase()), path(el));
+        send('Click ' + describe(el), path(el));
+      }, true);
+      addEventListener('change', (e) => {
+        const el = e.composedPath()[0];
+        if (!(el instanceof Element)) return;
+        if (el.type === 'range') send('Set ' + describe(el) + ' to ' + el.value, path(el));
+        else if (el.type === 'checkbox') send('Turn ' + (el.checked ? 'on ' : 'off ') + describe(el), path(el));
+        else if (el.tagName === 'SELECT') {
+          const chosen = [...el.selectedOptions].map((o) => o.text.trim()).join(', ').slice(0, 60);
+          send('Choose “' + chosen + '” in ' + describe(el), path(el));
+        }
       }, true);
       addEventListener('submit', (e) => {
         if (e.target instanceof Element) send('Submit form', path(e.target));
