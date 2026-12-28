@@ -67,19 +67,28 @@ extension Exporter {
 
         let frames = folder.appendingPathComponent("frames")
         let stills = ((try? FileManager.default.contentsOfDirectory(atPath: frames.path)) ?? []).sorted()
+        let exists = { (name: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
         var look: [String] = []
         if !stills.isEmpty {
             // With a description, the replay was most likely saved right after the bug showed.
             let moment = replay.problem == nil ? cause.map { replay.offset(of: $0) - replay.trimStart + 0.35 } : nil
             let shown = moment.flatMap { m in stills.last { $0 <= stillName(m) } } ?? stills[stills.count - 1]
+            if exists(sequenceName) {
+                look.append("- What the page did, as numbered frames in order: \"\(folder.path)/\(sequenceName)\"")
+            }
             look.append("- Screenshot of the problem: \"\(frames.path)/\(shown)\"")
-            if stills.count > 1 { look.append("- Screenshots after each step, named by time: \"\(frames.path)\"") }
+            if stills.count > 1 { look.append("- Full-size screenshots, named by time: \"\(frames.path)\"") }
+        }
+        if exists(videoName) {
+            look.append("- The whole recording, if you can play video: \"\(folder.path)/\(videoName)\"")
         }
         look.append("- Full timeline, with server output and requests: \"\(folder.path)/README.md\"")
         parts.append("Where to look:\n" + look.joined(separator: "\n"))
 
         var how = [
-            stills.isEmpty ? "Read the timeline to see what happened." : "Look at the screenshots to see what happened.",
+            stills.isEmpty ? "Read the timeline to see what happened."
+                : exists(sequenceName) ? "Look at the numbered frames first, comparing each with the one before, to see what happened."
+                : "Look at the screenshots to see what happened.",
             steps.isEmpty ? "Find the code responsible." : "Find the code for the page and elements above, and follow what it does in those steps.",
             "Explain the cause in a sentence or two, then make the smallest change that fixes it.",
             "Fix only this problem. If you notice others, list them at the end and leave them alone.",
@@ -92,7 +101,9 @@ extension Exporter {
     }
 
     static func stillName(_ offset: Double) -> String {
-        formatOffset(offset).replacingOccurrences(of: ":", with: "-") + ".jpg"
+        // Frames can be less than a tenth of a second apart, so these are finer than the timeline's times.
+        let hundredths = Int((max(0, offset) * 100).rounded())
+        return String(format: "%02d-%02d.%02d.jpg", hundredths / 6000, hundredths / 100 % 60, hundredths % 100)
     }
 
     private static func oneLine(_ text: String, _ limit: Int) -> String {

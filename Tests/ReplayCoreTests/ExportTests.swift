@@ -42,6 +42,10 @@ private func jpeg(width: Int, height: Int) -> Data {
     #expect(!readme.contains("before the trim"))
     let json = try String(contentsOf: folder.appendingPathComponent("events.json"), encoding: .utf8)
     #expect(json.contains(#""time" : "00:01.0""#))
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("sequence.jpg").path))
+    let prompt = Exporter.prompt(for: replay, in: folder)
+    #expect(prompt.contains("sequence.jpg"))
+    #expect(prompt.contains("video.mp4"))
     let duration = try await AVURLAsset(url: folder.appendingPathComponent("video.mp4")).load(.duration).seconds
     #expect(abs(duration - 2.5) < 0.2)
     #expect(Git.run(["status", "--porcelain"], in: project.path) == "")
