@@ -63,6 +63,7 @@ struct SettingsView: View {
                 Text("2 minutes").tag(120.0)
                 Text("5 minutes").tag(300.0)
             }
+            Toggle("Open the recorded browser when a dev server starts", isOn: $recorder.opensAutomatically)
             LabeledContent("Save shortcut", value: HotKey.label)
             LabeledContent("replay command") {
                 if model.isCommandInstalled { Text("Installed") } else { Button("Install") { model.installCommand() } }

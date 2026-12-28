@@ -66,12 +66,12 @@ struct LiveView: View {
                         Image(systemName: "macwindow").font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
                         if let url = recorder.detectedURL {
                             Text("Your app is running").font(.title2.weight(.semibold))
-                            Text("Open it here to record the page along with your server.").foregroundStyle(.secondary)
+                            Text("Only the browser window opened from here is recorded, not your usual one.").foregroundStyle(.secondary)
                             Button("Open \(url.host() ?? "")\(url.port.map { ":\($0)" } ?? "")") { recorder.openBrowser(url) }
                                 .buttonStyle(.glassProminent).controlSize(.large)
                         } else {
                             Text("Recording your server").font(.title2.weight(.semibold))
-                            Text("Add the page to record clicks, requests and video.").foregroundStyle(.secondary)
+                            Text("Open the page here to record video, clicks and requests too.").foregroundStyle(.secondary)
                             AddressField().frame(maxWidth: 320)
                         }
                     }

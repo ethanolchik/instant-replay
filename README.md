@@ -16,7 +16,8 @@ Needs macOS 26 or later, Xcode, and Chrome, Edge, Brave or Chromium.
 open build/InstantReplay.app
 ```
 
-Click **Install Command** in the app, then start your dev server through it:
+Click **Install Command** in the app, then start your dev server through it. Your
+app opens in a separate browser window, which is the one that gets recorded:
 
 ```bash
 replay run npm run dev
