@@ -15,7 +15,7 @@ final class AppModel {
     var renaming: UUID?
     var exportVideo = true
     var exportCode = true
-    /// Set by the main window so other parts of the app can bring it forward.
+    /// Opens the main window, or brings it forward. Set by the menu bar icon.
     @ObservationIgnored var showWindow: () -> Void = {}
     @ObservationIgnored private let notice = SavedNotice()
     @ObservationIgnored private var toastTask: Task<Void, Never>?

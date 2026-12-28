@@ -4,7 +4,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(Recorder.self) private var recorder
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -34,7 +33,6 @@ struct RootView: View {
             get: { recorder.errorMessage != nil }, set: { if !$0 { recorder.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(recorder.errorMessage ?? "") }
-        .onAppear { model.showWindow = { openWindow(id: "main") } }
     }
 }
 
