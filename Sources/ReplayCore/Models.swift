@@ -98,6 +98,16 @@ public struct Replay: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Names a replay after what went wrong, or else the page it shows.
+public func replayTitle(events: [ReplayEvent], pageTitle: String?, pageURL: String?, project: String?) -> String {
+    if let error = events.last(where: { $0.level == .error }) { return String(error.title.prefix(160)) }
+    let url = pageURL.flatMap(URLComponents.init(string:))
+    let path = url.map(\.path).flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
+    let candidates = [pageTitle.map(Redactor.redact), path, project, url?.host]
+    let name = candidates.lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+    return String((name ?? "Replay").prefix(160))
+}
+
 public func formatOffset(_ seconds: Double) -> String {
     let tenths = Int((max(0, seconds) * 10).rounded())
     return String(format: "%02d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)

@@ -12,6 +12,7 @@ final class AppModel {
     var isSaving = false
     var isExporting = false
     var toast: String?
+    var renaming: UUID?
     var exportVideo = true
     var exportCode = true
     /// Set by the main window so other parts of the app can bring it forward.
@@ -58,6 +59,13 @@ final class AppModel {
         guard let index = replays.firstIndex(where: { $0.id == id }) else { return }
         change(&replays[index])
         do { try ReplayStore.save(replays[index]) } catch { recorder.errorMessage = error.localizedDescription }
+    }
+
+    func finishRenaming(_ id: UUID, to title: String) {
+        guard renaming == id else { return }
+        renaming = nil
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty { update(id) { $0.title = title } }
     }
 
     func delete(_ id: UUID) {

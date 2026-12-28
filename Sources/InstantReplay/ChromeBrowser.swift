@@ -9,6 +9,7 @@ enum BrowserUpdate {
     case responseBody(id: UUID, body: String)
     case frame(Frame)
     case page(url: String)
+    case pageTitle(String, url: String)
     case closed
 }
 
@@ -191,8 +192,11 @@ final class ChromeBrowser: @unchecked Sendable {
 
         case "Runtime.bindingCalled":
             guard params["name"] as? String == Self.binding, let payload = params["payload"] as? String,
-                  let value = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? JSON,
-                  let title = value["title"] as? String else { return }
+                  let value = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? JSON else { return }
+            if let pageTitle = value["pageTitle"] as? String, let url = value["url"] as? String {
+                onUpdate(.pageTitle(pageTitle, url: url))
+            }
+            guard let title = value["title"] as? String else { return }
             onUpdate(.event(ReplayEvent(kind: .action, title: title, detail: value["detail"] as? String)))
 
         case "Runtime.consoleAPICalled":
@@ -312,10 +316,23 @@ final class ChromeBrowser: @unchecked Sendable {
         return isLocal ? path : (url.host ?? "") + path
     }
 
-    /// Reports clicks and form submissions by label. It never reads what was typed.
+    /// Reports the page's title, plus clicks and form submissions by label. It never reads what was typed.
     private static let script = """
     (() => {
-      const send = (title, detail) => { try { \(binding)(JSON.stringify({ title, detail })) } catch {} };
+      const post = (message) => { try { \(binding)(JSON.stringify(message)) } catch {} };
+      const send = (title, detail) => post({ title, detail });
+      if (window === top) {
+        // Chrome doesn't announce title changes, and single-page apps set theirs late.
+        let last = '';
+        const report = () => {
+          const key = document.title + location.href;
+          if (document.title && key !== last) { last = key; post({ pageTitle: document.title, url: location.href }); }
+        };
+        addEventListener('DOMContentLoaded', () => {
+          report();
+          if (document.head) new MutationObserver(report).observe(document.head, { childList: true, subtree: true, characterData: true });
+        });
+      }
       const label = (el) => {
         const text = el.getAttribute('aria-label')
           || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
