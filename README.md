@@ -4,8 +4,6 @@
 
 # Instant Replay
 
-**Catch the bug you just saw.**
-
 A Mac app that saves the last minute of the web app you're building,<br>
 so you can rewind a bug and hand it to your coding agent.
 
