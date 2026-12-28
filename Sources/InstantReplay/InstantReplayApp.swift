@@ -24,11 +24,22 @@ struct InstantReplayApp: App {
         MenuBarExtra {
             MenuContent().environment(model).environment(model.recorder)
         } label: {
-            Image(systemName: model.recorder.isPaused ? "pause.circle"
-                  : model.recorder.isActive ? "record.circle.fill" : "record.circle")
+            MenuIcon().environment(model).environment(model.recorder)
         }
 
         Settings { SettingsView().environment(model).environment(model.recorder) }
+    }
+}
+
+private struct MenuIcon: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(systemName: recorder.isPaused ? "pause.circle" : recorder.isActive ? "record.circle.fill" : "record.circle")
+            // The icon always exists, unlike the main window, which may have been closed since launch.
+            .onAppear { model.showWindow = { openWindow(id: "main") } }
     }
 }
 
