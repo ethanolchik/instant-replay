@@ -13,6 +13,9 @@ public struct ExportOptions: Sendable {
 }
 
 public enum Exporter {
+    static let sequenceName = "sequence.jpg"
+    static let videoName = "video.mp4"
+
     /// Writes a folder a person or coding agent can read, and returns its location.
     public static func export(_ replay: Replay, options: ExportOptions) async throws -> URL {
         let source = ReplayStore.folder(for: replay.id)
@@ -29,19 +32,20 @@ public enum Exporter {
         var files = ["- `events.json`: the same timeline with full details, as JSON"]
 
         if options.video, !replay.frames.isEmpty {
-            try await VideoWriter.write(replay, from: source, to: folder.appendingPathComponent("video.mp4"))
+            try await VideoWriter.write(replay, from: source, to: folder.appendingPathComponent(videoName))
             files.append("- `video.mp4`: recording of the page. Its clock matches the timeline")
-            let stills = keyMoments(replay)
-            if !stills.isEmpty {
-                let frames = folder.appendingPathComponent("frames", isDirectory: true)
-                try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
-                for (offset, frame) in stills {
-                    let name = stillName(offset - replay.trimStart)
-                    try? FileManager.default.copyItem(
-                        at: source.appendingPathComponent(frame.file), to: frames.appendingPathComponent(name))
-                }
-                files.append("- `frames/`: screenshots just after clicks and errors, and at the end, named by time")
+            let sequence = FrameSequence(replay, source: source)
+            let label = { (offset: Double) in String(stillName(offset - replay.trimStart).dropLast(4)) }
+            if sequence.write(to: folder.appendingPathComponent(sequenceName), source: source, label: { label($0.offset).replacingOccurrences(of: "-", with: ":") }) {
+                files.append("- `\(sequenceName)`: the moment it went wrong, as numbered frames in order")
             }
+            let frames = folder.appendingPathComponent("frames", isDirectory: true)
+            try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+            for (offset, frame) in keyMoments(replay) + sequence.frames.map({ ($0.offset, $0) }) {
+                try? FileManager.default.copyItem(at: source.appendingPathComponent(frame.file),
+                                                  to: frames.appendingPathComponent(label(offset) + ".jpg"))
+            }
+            files.append("- `frames/`: full-size screenshots after each click and error, and of the frames in the sequence, named by time")
         }
         if options.codeChanges, let git = replay.git, !git.diff.isEmpty {
             try git.diff.write(to: folder.appendingPathComponent("changes.diff"), atomically: true, encoding: .utf8)
