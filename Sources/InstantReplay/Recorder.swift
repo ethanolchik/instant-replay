@@ -23,6 +23,8 @@ final class Recorder {
     private(set) var detectedURL: URL?
     private(set) var pageURL: String?
     @ObservationIgnored private var pageTitle: String?
+    /// When the page's server stopped or its window was closed. The last minute before this is kept until recording starts again.
+    private(set) var stoppedAt: Date?
     var isPaused = false
     var errorMessage: String?
     var bufferLength: Double = UserDefaults.standard.object(forKey: "bufferLength") as? Double ?? 60 {
@@ -40,11 +42,17 @@ final class Recorder {
     @ObservationIgnored private var lastSession: RunSession?
     @ObservationIgnored private var pruneTimer: Timer?
 
-    var isActive: Bool { browserState == .open || sessions.contains { $0.exitCode == nil } }
+    @ObservationIgnored private var pageFailed = false
+    @ObservationIgnored private var failedChecks = 0
+    @ObservationIgnored private var isChecking = false
+
+    var isActive: Bool { stoppedAt == nil && (browserState == .open || sessions.contains { $0.exitCode == nil }) }
+    /// The end of what a replay saved now would hold.
+    private var recordedUntil: Date { stoppedAt ?? .now }
     /// How far back a replay saved now would reach.
     var recordedSince: Date? {
         let earliest = [events.first?.time, hasFrames ? frames.first?.time : nil].compactMap { $0 }.min()
-        return earliest.map { max($0, .now.addingTimeInterval(-bufferLength)) }
+        return earliest.map { max($0, recordedUntil.addingTimeInterval(-bufferLength)) }
     }
     var canSave: Bool { !events.isEmpty || hasFrames }
 
@@ -55,7 +63,10 @@ final class Recorder {
         }
         if !started { errorMessage = "Instant Replay can't listen for the replay command." }
         pruneTimer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.prune() }
+            MainActor.assumeIsolated {
+                self?.checkServer()
+                self?.prune()
+            }
         }
     }
 
@@ -66,6 +77,7 @@ final class Recorder {
             return
         }
         browserState = .opening
+        resumeRecording()
         let id = UUID()
         browserID = id
         let browser = ChromeBrowser { [weak self] update in
@@ -100,6 +112,7 @@ final class Recorder {
     private func receive(_ connection: Int32, _ message: WireMessage?) {
         guard let message else {
             sessions.removeAll { $0.id == connection }
+            forgetURLIfStopped()
             return
         }
         switch message.kind {
@@ -108,18 +121,23 @@ final class Recorder {
             sessions.append(session)
             lastSession = session
             detectedURL = nil
+            if browserState == .closed { resumeRecording() }
         case .line:
             guard let text = message.text else { return }
             if let url = LogReader.localURL(in: text), detectedURL == nil {
                 detectedURL = url
                 if browserState == .closed {
                     if opensAutomatically { openBrowser(url) } else { onURLDetected() }
+                } else if stoppedAt != nil, opensAutomatically, LocalServer(url.absoluteString) != LocalServer(pageURL) {
+                    // The server came back on another port, so take the stopped page there.
+                    browser?.navigate(to: url)
                 }
             }
             add(ReplayEvent(time: message.time, kind: .server, level: LogReader.level(of: text), title: text))
         case .exit:
             let code = message.code ?? 0
             if let index = sessions.firstIndex(where: { $0.id == connection }) { sessions[index].exitCode = code }
+            forgetURLIfStopped()
             // 130 and 143 are Ctrl-C and a normal stop.
             add(ReplayEvent(time: message.time, kind: .server, level: [0, 130, 143].contains(code) ? .info : .error,
                             title: "Command exited with code \(code)"))
@@ -131,18 +149,20 @@ final class Recorder {
 
     private func receive(_ update: BrowserUpdate) {
         switch update {
-        case .event(let event): add(event)
+        case .event(let event):
+            if stoppedAt == nil { add(event) }
         case .frame(let frame):
             // Frames before the first page are just the blank tab.
-            guard !isPaused, browserState == .open else { return }
+            guard !isPaused, stoppedAt == nil, browserState == .open else { return }
             frames.append(frame)
             hasFrames = true
             latestFrame = NSImage(data: frame.data)
-        case .page(let url):
+        case .page(let url, let failed):
             if browserState == .opening { browser?.activate() }
             browserState = .open
             if pageURL != url { pageTitle = nil }
             pageURL = url
+            pageFailed = failed
         case .pageTitle(let title, let url):
             if url == pageURL { pageTitle = title }
         case .requestFinished(let id, let status, let duration, let error):
@@ -159,11 +179,52 @@ final class Recorder {
         case .closed:
             browserState = .closed
             browser = nil
+            latestFrame = nil
+            if stoppedAt == nil { stoppedAt = .now }
+        }
+    }
+
+    private func resumeRecording() {
+        failedChecks = 0
+        if stoppedAt != nil { stoppedAt = nil }
+    }
+
+    private func forgetURLIfStopped() {
+        if !sessions.contains(where: { $0.exitCode == nil }) { detectedURL = nil }
+    }
+
+    /// Stops recording while the page's server is gone, so the last minute isn't replaced by a dead page.
+    private func checkServer() {
+        guard browserState == .open else { return }
+        guard let address = pageURL, let server = LocalServer(address) else {
+            resumeRecording()
+            return
+        }
+        guard !isChecking else { return }
+        isChecking = true
+        Task {
+            let isRunning = await Task.detached { server.isRunning() }.value
+            isChecking = false
+            guard browserState == .open, LocalServer(pageURL) == server else { return }
+            if isRunning {
+                let wasStopped = stoppedAt != nil
+                resumeRecording()
+                if wasStopped, pageFailed, let url = URL(string: address) { browser?.navigate(to: url) }
+            } else {
+                // Tools that restart the server on every change are gone only for a moment.
+                failedChecks += 1
+                if failedChecks >= 2, stoppedAt == nil { stoppedAt = .now }
+            }
         }
     }
 
     private func add(_ event: ReplayEvent) {
         guard !isPaused else { return }
+        // What the command prints as it stops, or about why it did, still belongs in the replay.
+        if let stopped = stoppedAt {
+            guard browserState == .open else { return }
+            stoppedAt = max(stopped, event.time)
+        }
         // Command output and browser events arrive separately, so keep them in time order.
         let index = (events.lastIndex { $0.time <= event.time }).map { $0 + 1 } ?? 0
         events.insert(event, at: index)
@@ -176,7 +237,7 @@ final class Recorder {
 
     private func prune() {
         guard !isPaused else { return }
-        let cutoff = Date.now.addingTimeInterval(-bufferLength)
+        let cutoff = recordedUntil.addingTimeInterval(-bufferLength)
         if let first = events.first, first.time < cutoff { events.removeAll { $0.time < cutoff } }
         // Chrome sends frames only when the page changes, so the last older frame is what was still on screen.
         if let index = frames.lastIndex(where: { $0.time <= cutoff }), index > 0 { frames.removeFirst(index) }
@@ -191,7 +252,7 @@ final class Recorder {
 
     func save() async throws -> Replay? {
         guard canSave else { return nil }
-        let end = Date.now
+        let end = recordedUntil
         let earliest = [events.first?.time, frames.first?.time].compactMap { $0 }.min() ?? end
         let start = max(end.addingTimeInterval(-bufferLength), earliest)
         let events = events.filter { $0.time >= start && $0.time <= end }
