@@ -46,6 +46,7 @@ struct LiveView: View {
 
     private var subtitle: String {
         if recorder.isPaused { return "Paused" }
+        if recorder.stoppedAt != nil { return recorder.browserState == .open ? "Server stopped" : "Not recording" }
         let running = recorder.sessions.filter { $0.exitCode == nil }
         if let session = running.last { return "\(session.name) · \(session.command)" }
         return recorder.isActive ? "Recording" : "Not recording"
@@ -69,7 +70,7 @@ struct LiveView: View {
                             Button("Open \(url.host() ?? "")\(url.port.map { ":\($0)" } ?? "")") { recorder.openBrowser(url) }
                                 .buttonStyle(.glassProminent).controlSize(.large)
                         } else {
-                            Text(recorder.isActive ? "Recording your server" : "Your server has stopped").font(.title2.weight(.semibold))
+                            Text(recorder.isActive ? "Recording your server" : "Recording has stopped").font(.title2.weight(.semibold))
                             Text(recorder.isActive ? "Open the page here to record video, clicks and requests too."
                                  : "You can still save what was recorded, or open another page.").foregroundStyle(.secondary)
                             AddressField().frame(maxWidth: 320)
@@ -114,12 +115,14 @@ private struct RecordingPill: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let seconds = Int(context.date.timeIntervalSince(recorder.recordedSince ?? context.date).rounded())
+            let end = recorder.stoppedAt ?? context.date
+            let seconds = Int(end.timeIntervalSince(recorder.recordedSince ?? end).rounded())
             HStack(spacing: 8) {
-                Image(systemName: recorder.isPaused ? "pause.fill" : "circle.fill")
-                    .font(.system(size: 9)).foregroundStyle(recorder.isPaused ? Color.secondary : .red)
+                Image(systemName: recorder.isPaused ? "pause.fill" : recorder.stoppedAt != nil ? "stop.fill" : "circle.fill")
+                    .font(.system(size: 9)).foregroundStyle(recorder.isPaused || !recorder.isActive ? Color.secondary : .red)
                     .symbolEffect(.pulse, isActive: !recorder.isPaused && recorder.isActive)
-                Text(recorder.isPaused ? "Paused" : "Last \(max(0, seconds)) seconds").monospacedDigit()
+                Text(recorder.isPaused ? "Paused" : recorder.stoppedAt != nil
+                    ? "Server stopped. Last \(max(0, seconds)) seconds kept" : "Last \(max(0, seconds)) seconds").monospacedDigit()
             }
             .font(.callout.weight(.medium))
             .padding(.horizontal, 14).padding(.vertical, 8)

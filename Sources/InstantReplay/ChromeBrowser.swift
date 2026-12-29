@@ -8,7 +8,8 @@ enum BrowserUpdate {
     case requestFinished(id: UUID, status: Int?, duration: Double, error: String?)
     case responseBody(id: UUID, body: String)
     case frame(Frame)
-    case page(url: String)
+    /// `failed` means Chrome is showing its own error page instead.
+    case page(url: String, failed: Bool)
     case pageTitle(String, url: String)
     case closed
 }
@@ -76,6 +77,13 @@ final class ChromeBrowser: @unchecked Sendable {
 
     func open(_ url: URL) {
         queue.async { self.send("Target.createTarget", ["url": url.absoluteString]) }
+    }
+
+    /// Takes the page that's already open somewhere else.
+    func navigate(to url: URL) {
+        queue.async {
+            if let session = self.sessions.keys.first { self.send("Page.navigate", ["url": url.absoluteString], session: session) }
+        }
     }
 
     /// Brings the recorded window forward, so it isn't mistaken for the user's usual browser.
@@ -212,7 +220,9 @@ final class ChromeBrowser: @unchecked Sendable {
 
         case "Page.frameNavigated":
             guard let frame = params["frame"] as? JSON, frame["parentId"] == nil else { return }
-            navigated(to: frame["url"] as? String ?? "")
+            // When a page can't be reached, "url" is the address of Chrome's error page.
+            let failedURL = frame["unreachableUrl"] as? String
+            navigated(to: failedURL ?? frame["url"] as? String ?? "", failed: failedURL != nil)
         case "Page.navigatedWithinDocument":
             navigated(to: params["url"] as? String ?? "")
 
@@ -257,9 +267,9 @@ final class ChromeBrowser: @unchecked Sendable {
         }
     }
 
-    private func navigated(to url: String) {
+    private func navigated(to url: String, failed: Bool = false) {
         guard !url.isEmpty, url != "about:blank" else { return }
-        onUpdate(.page(url: url))
+        onUpdate(.page(url: url, failed: failed))
         onUpdate(.event(ReplayEvent(kind: .navigation, title: Self.shortURL(url), detail: url)))
     }
 
