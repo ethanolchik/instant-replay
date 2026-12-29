@@ -14,7 +14,7 @@ import Testing
         #expect(LocalServer(nil) == nil)
     }
 
-    @Test(arguments: [AF_INET, AF_INET6]) func noticesWhenTheServerStops(family: Int32) throws {
+    @Test(arguments: [AF_INET, AF_INET6]) func noticesWhenTheServerStops(family: Int32) async throws {
         let fd = socket(family, SOCK_STREAM, 0)
         var storage = sockaddr_storage()
         var size = socklen_t(family == AF_INET ? MemoryLayout<sockaddr_in>.size : MemoryLayout<sockaddr_in6>.size)
@@ -43,6 +43,9 @@ import Testing
         #expect(server.isRunning())
         #expect(LocalServer("http://localhost:\(port)/")?.isRunning() == true)
         close(fd)
+        // Other tests start git, and a program that is just starting briefly holds a copy of every open socket.
+        let deadline = Date.now.addingTimeInterval(5)
+        while server.isRunning(), Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!server.isRunning())
     }
 }
