@@ -38,8 +38,10 @@ import Testing
             // The port is in the same place in both kinds of address.
             return pointer.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt16(bigEndian: $0.pointee.sin_port) }
         }
-        let server = try #require(LocalServer("http://localhost:\(port)/"))
+        // The other case can be given the same port, so once this server stops, ask only about its own address.
+        let server = try #require(LocalServer("http://\(family == AF_INET ? "127.0.0.1" : "[::1]"):\(port)/"))
         #expect(server.isRunning())
+        #expect(LocalServer("http://localhost:\(port)/")?.isRunning() == true)
         close(fd)
         #expect(!server.isRunning())
     }
